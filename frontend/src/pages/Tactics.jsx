@@ -5,7 +5,7 @@ import { api } from '../services/api'
 import { SpatialEvidence, TrackingEvidence } from '../components/charts/SpatialEvidence'
 import FootballPitch from '../components/charts/FootballPitch'
 import { Evidence, ResultActions } from '../components/analyst/Evidence'
-import { format, label, Loading, Notice, Stat } from '../components/common/UI'
+import { DatasetPicker, format, label, Loading, Notice, Stat } from '../components/common/UI'
 
 const fields = { team: 'Team', match_id: 'Match', player_id: 'Player', shot_type: 'Shot type',
   body_part: 'Body part', play_pattern: 'Play pattern' }
@@ -30,7 +30,10 @@ function ShotMap({ result, title }) {
   </div>
 }
 
-export default function Tactics({ dataset }) {
+export default function Tactics({ dataset, datasets, choose }) {
+  const compatible = datasets.filter(item => item.tables?.includes('shots') || item.tables?.includes('tracking_frames'))
+  const datasetPicker = <DatasetPicker label="Tactical dataset" datasets={compatible} selected={dataset?.id} choose={choose}
+    placeholder="Choose a shot or tracking dataset"/>
   const capability = useResource(dataset ? `/datasets/${dataset.id}/capabilities` : null)
   const data = capability.data
   const supported = data?.supported_features.includes('shot_maps')
@@ -65,12 +68,14 @@ export default function Tactics({ dataset }) {
   }
   if (dataset?.dataset_type === 'tracking') return <>
     <header className="page-heading"><h1>Tactical Analysis<span>.</span></h1><p>Explore recorded tracking frames.</p></header>
+    {datasetPicker}
     <TrackingEvidence dataset={dataset}/>
   </>
   return <>
     <header className="page-heading"><h1>Tactical Analysis<span>.</span></h1><p>Explore recorded shot locations and source expected goals.</p></header>
+    {datasetPicker}
     {capability.loading && <Loading>Checking dataset capabilities…</Loading>}
-    {!capability.loading && !supported && <Notice>Select a StatsBomb or compatible 120 × 80 event dataset in <Link to="/data">Data Hub</Link>.</Notice>}
+    {!capability.loading && !supported && compatible.length === 0 && <Notice>Select a StatsBomb or compatible 120 × 80 event dataset in <Link to="/data">Data Hub</Link>.</Notice>}
     {supported && <form className="panel filters" onSubmit={run}>
       <label>Competition<select value={competition} onChange={event => { chooseCompetition(event.target.value); select({}); setComparison(''); setState({}) }}>
         {data.competitions.map(item => <option key={item}>{item}</option>)}</select></label>

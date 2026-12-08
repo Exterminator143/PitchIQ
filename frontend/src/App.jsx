@@ -87,10 +87,10 @@ export default function App() {
       <Route path="/match-centre" element={<MatchTools key={selected + ':prediction'} mode="prediction" dataset={dataset} overview={overview}/>}/>
       <Route path="/dashboard" element={<Dashboard datasets={datasets}/>}/>
       <Route path="/reports" element={<Reports key={selected} dataset={dataset} overview={overview}/>}/>
-      <Route path="/player-scout" element={<Scouting key={selected + ':similar'} mode="similar" dataset={dataset}/>}/>
-      <Route path="/hidden-gems" element={<Scouting key={selected + ':gems'} mode="gems" dataset={dataset}/>}/>
-      <Route path="/starting-xi" element={<Scouting key={selected + ':lineup'} mode="lineup" dataset={dataset}/>}/>
-      <Route path="/tactical" element={<Tactics key={selected} dataset={dataset}/>}/>
+      <Route path="/player-scout" element={<Scouting key={selected + ':similar'} mode="similar" dataset={dataset} datasets={datasets} choose={choose}/>}/>
+      <Route path="/hidden-gems" element={<Scouting key={selected + ':gems'} mode="gems" dataset={dataset} datasets={datasets} choose={choose}/>}/>
+      <Route path="/starting-xi" element={<Scouting key={selected + ':lineup'} mode="lineup" dataset={dataset} datasets={datasets} choose={choose}/>}/>
+      <Route path="/tactical" element={<Tactics key={selected} dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="*" element={<Navigate to="/" replace/>}/>
     </Routes>}
   </Shell>

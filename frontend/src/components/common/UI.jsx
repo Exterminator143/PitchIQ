@@ -39,3 +39,16 @@ export function Table({ columns, rows, labels = {}, caption, rowMark }) {
       <td key={column}>{format(row[column])}</td>)}</tr>)}</tbody>
   </table></div>
 }
+
+
+export function DatasetPicker({ label, datasets, selected, choose, placeholder }) {
+  const value = datasets.some(item => item.id === selected) ? selected : ''
+  return <section className="panel section-panel">
+    <label className="dataset-field">{label}
+      <select value={value} onChange={event => choose(event.target.value)} disabled={!datasets.length}>
+        <option value="" disabled>{datasets.length ? placeholder : 'No compatible datasets available'}</option>
+        {datasets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+  </section>
+}

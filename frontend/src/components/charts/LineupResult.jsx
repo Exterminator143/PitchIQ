@@ -17,7 +17,9 @@ export default function LineupResult({ result }) {
         onClick={() => select(player.player_id)} onFocus={() => select(player.player_id)}
         onKeyDown={event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); select(player.player_id) } }}>
         <title>{player.player_name} · {player.team} · {player.position} · {format(player.performance_score)}</title>
-        <circle cx={player.x} cy={player.y} r="2.6" fill="#1589ff"/>
+        <circle cx={player.x} cy={player.y} r="2.8" fill="#0868cc"/>
+        <text x={player.x} y={player.y} textAnchor="middle" dominantBaseline="central"
+          fill="white" fontSize="2.65" fontWeight="700" pointerEvents="none" aria-hidden="true">{player.position_number}</text>
         <text x={player.x} y={player.y + 5} textAnchor="middle" fill="white" fontSize="2.6">
           {player.player_name.split(' ').at(-1).slice(0, 17)}
         </text>
