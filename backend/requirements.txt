@@ -12,3 +12,7 @@ httpx>=0.28,<1
 reportlab>=4,<5
 Pillow>=10,<15
 scipy>=1.15,<2
+matplotlib>=3.10,<4
+mplsoccer>=1.4,<2
+numpy>=2,<3
+statsbombpy>=1.15,<2

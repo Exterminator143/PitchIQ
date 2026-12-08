@@ -9,7 +9,7 @@ const groups = [
     ['/match-centre', 'Match Hub', Target, 'football'], ['/opposition', 'Next Opponent', ScanSearch, 'football'],
     ['/trends', 'Form & Trends', TrendingUp, 'football'], ['/what-if', 'What-If Tool', SlidersHorizontal, 'football']]],
   ['Players & Tactics', [['/player-scout', 'Find Players', ScanSearch, 'player_stats'], ['/hidden-gems', 'Hidden Gems', Gem, 'player_stats'],
-    ['/starting-xi', 'Best Lineup', Users, 'player_stats'], ['/tactical', 'Shot Map', CircleDot, 'events']]],
+    ['/starting-xi', 'Best Lineup', Users, 'player_stats'], ['/tactical', 'Shot Map', CircleDot, 'events'], ['/heatmaps', 'Heatmaps', CircleDot, 'events']]],
   ['Saved & Data', [['/reports', 'My Reports', FileText], ['/saved', 'Saved Answers', Bookmark], ['/data', 'Data Hub', Database]]],
 ]
 const pages = groups.flatMap(([, items]) => items)

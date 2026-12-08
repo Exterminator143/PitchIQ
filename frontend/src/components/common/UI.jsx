@@ -30,7 +30,7 @@ export function Stat({ title, value, icon: Icon, detail }) {
 }
 
 export function Table({ columns, rows, labels = {}, caption, rowMark }) {
-  const visibleColumns = columns.filter(column => column.toLowerCase().replace(/[\s_-]/g, '') !== 'playerid')
+  const visibleColumns = columns.filter(column => !['playerid', 'matchid'].includes(column.toLowerCase().replace(/[\s_-]/g, '')))
   if (!visibleColumns.length) return null
   return <div className="table-scroll"><table>
     {caption && <caption className="sr-only">{caption}</caption>}

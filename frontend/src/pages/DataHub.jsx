@@ -82,7 +82,7 @@ export default function DataHub({ initialization, dataset, datasets, choose, ove
       <section className="panel section-panel"><h2><UploadCloud size={19}/> Import a CSV</h2>
         {jobs.length > 0 && <p className="muted">Uploads are temporary on Render Free and are cleared when the instance restarts.</p>}
         <label className="dataset-field import-field">Data type<select aria-label="Upload data type" value={kind} disabled={busy} onChange={event => setKind(event.target.value)}>
-          <option value="auto">Team matches or generic CSV</option><option value="player_stats">Player season statistics</option>
+          <option value="auto">Team matches or generic CSV</option><option value="spatial_events">Heatmap events (120 x 80)</option><option value="player_stats">Player season statistics</option>
           <option value="player_profiles">Player profiles</option><option value="market_values">Player market valuations</option>
           <option value="events">Shot events (120 × 80)</option>
         </select></label>

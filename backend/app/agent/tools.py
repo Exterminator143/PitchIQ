@@ -86,9 +86,10 @@ def run_tool(dataset_id, schema, name, arguments, clarification):
     from app.routes import analytics, intelligence, match_lab, scouting, tactics
     from app.safety import Safety, classify
     from app.agent.visualizations import KINDS, run_visualization
+    from app.agent.heatmap_tools import TOOLS, run as heatmap_tool
     if classify(name) is not Safety.READ_ONLY:
         raise HTTPException(403, "This action is prohibited for the analytics agent.")
-    if name != "execute_readonly_query" and name not in KINDS and name not in DESCRIPTIONS.get(tool_scope(schema), {}):
+    if name != "execute_readonly_query" and name not in KINDS and name not in TOOLS and name not in DESCRIPTIONS.get(tool_scope(schema), {}):
         raise HTTPException(422, "This analysis is unavailable for the selected dataset.")
     if isinstance(arguments, str):
         try:
@@ -97,6 +98,8 @@ def run_tool(dataset_id, schema, name, arguments, clarification):
             raise HTTPException(422, "The planner did not supply valid parameters.") from exc
     if not isinstance(arguments, dict) or len(arguments) > 24 or "dataset_id" in arguments:
         raise HTTPException(422, "The analysis parameters are invalid.")
+    if name in TOOLS:
+        return heatmap_tool(dataset_id, name, arguments, clarification)
     if name in KINDS:
         return run_visualization(dataset_id, schema, name, arguments)
     if name == "execute_readonly_query":
@@ -160,6 +163,7 @@ def tactics_validation_trend(dataset_id, arguments):
     return {"dataset_id": dataset_id, **result.model_dump()}
 
 def apply_tool(out, request, schema, name, args):
+    from app.agent.heatmap_tools import TOOLS
     from app.agent.multi import safe_arguments
     item = Activity(number=len(out.activity) + 1, objective=out.query_purpose or request.question,
                     tool=name, status="running", arguments=safe_arguments(args))
@@ -200,6 +204,8 @@ def apply_tool(out, request, schema, name, args):
     item.status = "completed"
     item.observation = {"row_count": len(result["rows"]), "summary": result["summary"], "sql_queries": result.get("sql_queries", [])}
     out.status = "query"
+    if name in TOOLS:
+        item.observation["metrics"] = result.get("metrics", {})
     if name == "lineup":
         item.observation["metrics"] = result["metrics"]
         item.observation["position_coverage"] = result["preflight"]["coverage"]

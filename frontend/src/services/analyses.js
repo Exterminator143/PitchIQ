@@ -1,4 +1,4 @@
-export const canReplay = replay => Boolean(replay && /^\/(discover|opposition\/report|trends\/team|scenarios\/simulate|predictions\/(match|backtest)|scouting\/(similar|hidden-gems)|lineups\/optimize|tactics\/shots)(?:\?|$)/.test(replay.path))
+export const canReplay = replay => Boolean(replay && /^\/(discover|opposition\/report|trends\/team|scenarios\/simulate|predictions\/(match|backtest)|scouting\/(similar|hidden-gems)|lineups\/optimize|tactics\/(shots|heatmaps\/(generate|compare)))(?:\?|$)/.test(replay.path))
 
 const STORAGE = 'pitchiq.analyses.v2'
 export function readAnalyses() {
@@ -35,3 +35,24 @@ export async function exportCsv(title, columns, rows) {
   setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
 
+
+const DASHBOARD = 'pitchiq.dashboard.v2'
+export function dashboardLayout() {
+  try {
+    const value = JSON.parse(localStorage.getItem(DASHBOARD))
+    if (value && Array.isArray(value.widgets)) return value
+  } catch {
+    // Recover the default layout when the stored snapshot is unreadable.
+  }
+  return { name: 'My Dashboard', widgets: [] }
+}
+
+export function storeDashboard(layout) {
+  localStorage.setItem(DASHBOARD, JSON.stringify(layout))
+}
+
+export function addDashboardSnapshot(snapshot) {
+  const layout = dashboardLayout()
+  if (layout.widgets.length >= 12) throw new Error('The dashboard is full. Remove a widget and try again.')
+  storeDashboard({ ...layout, widgets: [...layout.widgets, { ...snapshot, id: crypto.randomUUID() }] })
+}

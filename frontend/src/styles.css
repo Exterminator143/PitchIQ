@@ -63,7 +63,7 @@ nav a.needs-data.active { color: var(--ink); }
 .dataset-select.empty { background: var(--amber); }
 .dataset-select select { max-width: min(240px, 32vw); border: 0; background: transparent; color: var(--text); font-weight: 600; }
 .security { background: var(--mint); }
-main { display: grid; align-content: start; gap: 24px; max-width: 1180px; margin: 0 auto; padding: 32px 32px 56px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; max-width: 1180px; margin: 0 auto; padding: 32px 32px 56px; }
 main:focus { outline: none; }
 h1, h2, h3, p, figure { margin: 0; }
 h2 { font-weight: 700; font-size: 22px; letter-spacing: -.01em; }
@@ -262,7 +262,7 @@ tr.highlight { background: var(--amber); }
   .top-actions { gap: 6px; }
   .security span { display: none; }
   main { padding: 18px 14px 36px; gap: 18px; }
-  .grid-two { grid-template-columns: 1fr; }
+  .grid-two { grid-template-columns: minmax(0, 1fr); }
   .suggestions { grid-template-columns: 1fr; }
   .composer { padding: 18px; }
   .compose-bar { flex-direction: column; align-items: stretch; }

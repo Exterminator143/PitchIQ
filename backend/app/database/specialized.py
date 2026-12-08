@@ -123,3 +123,43 @@ def ingest_shots(raw, filename, mapping, *, provenance=None):
     return persist_special("events", filename, filename, {"shots": validate_shots(frame)}, raw=raw,
                            coordinates="StatsBomb-compatible 120 × 80, attack toward x=120", **(provenance or {}))
 
+
+
+SPATIAL_FIELDS = SHOT_FIELDS | {"event_id", "event_type", "team_id", "timestamp", "position",
+                                "recipient_id", "recipient_name", "coordinate_system", "source"}
+SPATIAL_REQUIRED = {"event_id", "event_type", "match_id", "team", "competition", "season", "minute", "x", "y"}
+DEFENSIVE_TYPES = {"Block", "Clearance", "Duel", "Interception", "Pressure", "Ball Recovery"}
+
+
+def ingest_spatial_events(raw, filename, mapping):
+    """Load already oriented StatsBomb-style event observations from a CSV."""
+    frame = map_frame(raw, SPATIAL_FIELDS, SPATIAL_REQUIRED, mapping, string_columns=SPATIAL_FIELDS - SHOT_NUMERIC)
+    for key in frame.columns.difference(SHOT_NUMERIC):
+        frame[key] = frame[key].astype("string").str.strip().replace("", pd.NA)
+    numeric_nullable(frame, SHOT_NUMERIC, {"x": 120, "y": 80, "end_x": 120, "end_y": 80,
+                                          "xg": 1, "minute": 180, "second": 59, "period": 5})
+    if frame[list(SPATIAL_REQUIRED - {"x", "y"})].isna().any().any() or frame["event_id"].duplicated().any():
+        raise ValueError("Event IDs must be unique and event identity, minute, and match scope are required.")
+    if "coordinate_system" in frame and not frame["coordinate_system"].dropna().str.casefold().eq("statsbomb").all():
+        raise ValueError("Heatmap CSVs require StatsBomb 120 x 80 coordinates oriented toward x=120.")
+    if not (frame.x.notna() & frame.y.notna()).any():
+        raise ValueError("The event CSV does not contain any complete pitch coordinates.")
+    for key in ("player_id", "player_name", "period", "end_x", "end_y", "outcome", "recipient_id",
+                "recipient_name", "xg", "body_part", "shot_type", "play_pattern"):
+        if key not in frame:
+            frame[key] = pd.Series(pd.NA, index=frame.index, dtype="Float64" if key in SHOT_NUMERIC else "string")
+    tables = {"events": frame}
+    for table, kinds in (("passes", {"Pass"}), ("carries", {"Carry"}), ("defensive_actions", DEFENSIVE_TYPES)):
+        subset = frame[frame.event_type.isin(kinds)].copy()
+        if not subset.empty:
+            if table == "passes":
+                subset.loc[subset.outcome.str.casefold().eq("complete").fillna(False), "outcome"] = pd.NA
+            tables[table] = subset
+    shots = frame[frame.event_type.eq("Shot") & frame.x.notna() & frame.y.notna() & frame.outcome.notna()].copy()
+    if not shots.empty:
+        shots["shot_id"] = shots["event_id"]
+        tables["shots"] = shots[sorted(SHOT_FIELDS & set(shots))]
+    declared = sorted(set(frame["source"].dropna())) if "source" in frame else []
+    provenance = {"source_url": "https://github.com/hudl/open-data"} if declared == ["StatsBomb Open Data"] else {}
+    return persist_special("events", filename, declared[0] if len(declared) == 1 else filename, tables, raw=raw,
+                           coordinates="StatsBomb 120 x 80; attacking direction x=120 (CSV source convention).", **provenance)

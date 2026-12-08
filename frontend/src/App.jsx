@@ -15,6 +15,7 @@ import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import Scouting from './pages/Scouting'
 import Tactics from './pages/Tactics'
+import Heatmaps from './pages/Heatmaps'
 
 export default function App() {
   const [datasets, setDatasets] = useState([])
@@ -90,6 +91,7 @@ export default function App() {
       <Route path="/player-scout" element={<Scouting key={selected + ':similar'} mode="similar" dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="/hidden-gems" element={<Scouting key={selected + ':gems'} mode="gems" dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="/starting-xi" element={<Scouting key={selected + ':lineup'} mode="lineup" dataset={dataset} datasets={datasets} choose={choose}/>}/>
+      <Route path="/heatmaps" element={<Heatmaps key={selected} dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="/tactical" element={<Tactics key={selected} dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="*" element={<Navigate to="/" replace/>}/>
     </Routes>}

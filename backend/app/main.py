@@ -11,7 +11,7 @@ from app.agent.gemini_client import configured
 from app.config import MAX_UPLOAD, ORIGIN
 from app.default_datasets import initialization
 from app.limits import AnalyticsRateLimit
-from app.routes import analyst, analytics, approvals, capabilities, datasets, intelligence, match_lab, reports, scouting, tactics
+from app.routes import analyst, analytics, approvals, capabilities, datasets, heatmaps, intelligence, match_lab, reports, scouting, tactics
 
 class RequestLimit:
     def __init__(self, app):
@@ -61,7 +61,7 @@ app.add_middleware(RequestLimit)
 app.add_middleware(AnalyticsRateLimit)
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET", "POST"],
                    allow_headers=["Content-Type"], expose_headers=["Retry-After"])
-for module in (datasets, analytics, analyst, intelligence, match_lab, reports, scouting, tactics, capabilities, approvals):
+for module in (datasets, analytics, analyst, intelligence, match_lab, reports, scouting, tactics, heatmaps, capabilities, approvals):
     app.include_router(module.router)
 
 @app.get("/api/health")
@@ -72,4 +72,3 @@ def health():
 async def database_error(_: Request, exc: duckdb.Error):
     logging.getLogger("pitchiq").warning("Database request failed (%s)", type(exc).__name__)
     return JSONResponse({"detail": "The selected dataset could not be read."}, status_code=503)
-

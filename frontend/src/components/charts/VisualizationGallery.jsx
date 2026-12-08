@@ -6,6 +6,39 @@ import ResultChart from './ResultChart'
 import { Table } from '../common/UI'
 import { ResultActions } from '../analyst/Evidence'
 
+const densityFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 })
+
+function DensityMap({ item }) {
+  const [cell, setCell] = useState(null)
+  const [zone, setZone] = useState('')
+  const selectedZone = item.zones?.find(row => row.zone === zone)
+  const high = item.scale || 0
+  return <>
+    <FootballPitch title={item.title}>
+      {item.rows.map(row => {
+        const ratio = Math.min(1, Math.abs(row.value) / (high || 1))
+        const color = item.difference ? row.value < 0 ? '#61bdff' : '#ff7459' : '#ffce54'
+        const description = `x ${row.x}-${row.x + item.bin_size}, y ${row.y}-${row.y + item.bin_size}: ${densityFormat.format(row.value)} ${item.units}`
+        return <rect key={row.x + ':' + row.y} x={row.x} y={row.y} width={item.bin_size} height={item.bin_size}
+          tabIndex={ratio ? 0 : -1} fill={color} fillOpacity={ratio * .9} aria-label={description}
+          onPointerEnter={() => setCell(description)} onFocus={() => setCell(description)} onClick={() => setCell(description)}>
+          <title>{description}</title>
+        </rect>
+      })}
+    </FootballPitch>
+    <p className="muted">{item.difference ? 'Blue: B higher | Red: A higher | Range +/-' : 'Brighter cells show more recorded activity | Scale 0 to '}
+      {densityFormat.format(high)} {item.units}</p>
+    {cell && <p className="muted" role="status">{cell}</p>}
+    {item.zones?.length > 0 && <div>
+      <label className="dataset-field">Pitch zone<select value={zone} onChange={event => setZone(event.target.value)}>
+        <option value="">Choose a zone</option>{item.zones.map(row => <option key={row.zone}>{row.zone}</option>)}
+      </select></label>
+      {selectedZone && <p role="status">{selectedZone.events} recorded events | {selectedZone.percent ?? 0}% of events{item.units === 'Recorded xG' &&
+        ` | ${densityFormat.format(selectedZone.weight)} recorded xG`}</p>}
+    </div>}
+  </>
+}
+
 function PitchMap({ item }) {
   const max = Math.max(1, ...item.rows.map(row => row.actions || 0))
   return <FootballPitch title={item.title}>
@@ -53,8 +86,10 @@ function VisualizationCard({ item, dataset, actions, answer }) {
     <p className="muted">{[item.scope?.competition, item.scope?.season, item.match].filter(Boolean).join(' · ')}</p>
     {item.kind === 'chart' && item.chart ? <ResultChart spec={item.chart} rows={item.rows}/>
       : item.kind === 'table' ? <Table columns={columns} rows={item.rows} caption={item.title}/>
+      : !item.rows.length ? <p role="status">No recorded events match this map.</p>
+      : item.kind === 'density' ? <DensityMap item={item}/>
       : <PitchMap item={item}/>}
-    <p className="muted">{item.source} · {item.rows.length} returned observations</p>
+    <p className="muted">{item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer">{item.source}</a> : item.source} · {item.event_count == null ? `${item.rows.length} returned observations` : `${item.event_count} recorded events`}</p>
     <p>{item.method}</p>
     {answer && <details><summary>AI interpretation</summary><p>{answer}</p></details>}
     {actions && <div className="options">
