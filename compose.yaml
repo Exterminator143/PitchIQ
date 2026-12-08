@@ -1,0 +1,18 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file: backend/.env
+    volumes:
+      - analysis_data:/app/data
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8080:80"
+volumes:
+  analysis_data:
+
