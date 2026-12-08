@@ -25,7 +25,7 @@ DESCRIPTIONS = {
     "player_stats": {
         "similar": "Provide competition, season, player_id and reference_team. Optional count, minimum_minutes and maximum_age.",
         "gems": "Provide competition, season, position GK/DEF/MID/FWD. Optional minimum_percentile, metric, maximum_age and minimum_minutes.",
-        "lineup": "Provide competition, season and formation. Optional maximum_age, minimum_minutes, maximum_value, currency, valuation_date and locks.",
+        "lineup": "Provide competition, season and formation. Optional unit (full or attack), minimum_age, maximum_age, minimum_minutes, club, nationality, maximum_value, currency, valuation_date and locks. Use attack for an attacking-unit request. Partial selections expose positional coverage.",
     },
     "events": {
         "shots": "Provide competition and season. Optional team, match_id, player_id, goals_only and min_xg.",
@@ -200,6 +200,9 @@ def apply_tool(out, request, schema, name, args):
     item.status = "completed"
     item.observation = {"row_count": len(result["rows"]), "summary": result["summary"], "sql_queries": result.get("sql_queries", [])}
     out.status = "query"
+    if name == "lineup":
+        item.observation["metrics"] = result["metrics"]
+        item.observation["position_coverage"] = result["preflight"]["coverage"]
     out.visualizations = result.get("visualizations", [])
     if out.visualizations:
         item.observation["generated_artifacts"] = [artifact["title"] for artifact in out.visualizations]
@@ -246,4 +249,3 @@ def apply_tool(out, request, schema, name, args):
     finally:
         interpretation.duration_ms = round((perf_counter() - before) * 1000)
     return out
-
