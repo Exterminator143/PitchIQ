@@ -90,6 +90,7 @@ class Response(Strict):
     coverage: dict = Field(default_factory=dict)
     selected_metrics: list[str] = Field(default_factory=list)
     analysis: dict | None = None
+    visualizations: list[dict] = Field(default_factory=list)
     goal: str = ""
     activity: list[Activity] = Field(default_factory=list)
 

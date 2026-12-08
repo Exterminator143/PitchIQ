@@ -63,7 +63,7 @@ def test_football_normalization(client, football):
     assert data["form"][0]["match_date"] == "2023-08-11"
 
 def test_default_epl():
-    path = config.ROOT / "data" / "processed" / "epl-2324.duckdb"
+    path = config.DATA / "epl-2324.duckdb"
     if not path.exists():
         pytest.skip("Run scripts/download_data.py to import the reference season.")
     values = analytics.overview()

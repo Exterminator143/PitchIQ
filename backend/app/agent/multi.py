@@ -49,7 +49,7 @@ def safe_arguments(args):
     visible = {"season", "team", "team_a", "team_b", "own_team", "home_team", "away_team", "category",
                "training_end", "recent_weight", "metric", "window", "venue", "competition", "player_id",
                "reference_team", "position", "formation", "minimum_minutes", "maximum_age", "match_id",
-               "home_goals", "away_goals", "goals_only", "min_xg", "changes"}
+               "home_goals", "away_goals", "goals_only", "min_xg", "changes", "frame_id", "player_name"}
     safe = {key: value[:160] if isinstance(value, str) else value for key, value in data.items()
             if key in visible and isinstance(value, (str, int, float, bool, type(None)))}
     if isinstance(data.get("changes"), list):
@@ -63,7 +63,7 @@ def run_sequence(out, request, schema, plan):
     out.query_purpose = plan.intent
     successful = []
     scheduled = plan.steps[:MAX_SEQUENCE]
-    if len({step.tool_name for step in scheduled}) < 2:
+    if len({(step.tool_name, step.arguments) for step in scheduled}) < 2:
         out.answer = "The planner did not provide distinct tools for this goal. Try separating the requested analyses."
         return out
     waiting = False
@@ -90,10 +90,12 @@ def run_sequence(out, request, schema, plan):
             result = run_tool(request.dataset_id, schema, step.tool_name, step.arguments, request.clarification)
             successful.append((item, result))
             item.status = "completed"
+            out.visualizations.extend(result.get("visualizations", []))
             item.observation = {"title": result["title"], "summary": result["summary"],
                                 "row_count": len(result["rows"]), "sample": preview(result),
                                 "metrics": result.get("metrics") or {}, "sql_queries": result.get("sql_queries", []),
-                                "method": result.get("calculation_method", "")}
+                                "method": result.get("calculation_method", ""),
+                                "generated_artifacts": [artifact["title"] for artifact in result.get("visualizations", [])]}
         except ToolClarification as exc:
             item.status = "skipped"
             item.error = str(exc)

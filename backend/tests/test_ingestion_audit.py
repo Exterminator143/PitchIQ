@@ -10,7 +10,7 @@ from app.database.ingestion import ingest, ingest_default
 from app.database.queries import inspect_schema, records
 
 def source_csv():
-    path = config.ROOT / "data" / "raw" / "E0.csv"
+    path = config.RAW / "E0.csv"
     if not path.is_file():
         pytest.skip("Place the reference season at data/raw/E0.csv.")
     return path

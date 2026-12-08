@@ -1,4 +1,6 @@
 import logging
+import os
+from contextlib import asynccontextmanager
 
 import duckdb
 from fastapi import FastAPI, Request
@@ -7,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.agent.gemini_client import configured
 from app.config import MAX_UPLOAD, ORIGIN
+from app.default_datasets import initialization
 from app.limits import AnalyticsRateLimit
 from app.routes import analyst, analytics, approvals, capabilities, datasets, intelligence, match_lab, reports, scouting, tactics
 
@@ -43,7 +46,17 @@ class RequestLimit:
             return {"type": "http.request", "body": bytes(body), "more_body": False}
         return await self.app(scope, bounded_receive, send)
 
-app = FastAPI(title="PitchIQ", debug=False)
+@asynccontextmanager
+async def lifespan(_app):
+    if os.getenv("PITCHIQ_INITIALIZE_DATASETS") == "1":
+        initialization.start()
+    try:
+        yield
+    finally:
+        initialization.stop.set()
+
+
+app = FastAPI(title="PitchIQ", debug=False, lifespan=lifespan)
 app.add_middleware(RequestLimit)
 app.add_middleware(AnalyticsRateLimit)
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET", "POST"],

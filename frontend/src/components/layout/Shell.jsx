@@ -18,7 +18,7 @@ export default function Shell({ children, datasets, selected, choose, health, lo
   const [menu, setMenu] = useState(false)
   const [collapsed, setCollapsed] = useState({})
   const activeDataset = datasets.find(dataset => dataset.id === selected)
-  const supports = feature => feature === 'football' ? activeDataset?.football : activeDataset?.dataset_type === feature
+  const supports = feature => feature === 'football' ? activeDataset?.football : activeDataset?.dataset_type === feature || (feature === 'events' && activeDataset?.dataset_type === 'tracking')
   const { pathname } = useLocation()
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const menuToggle = useRef(null)

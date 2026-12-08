@@ -5,29 +5,29 @@ import {
 } from 'recharts'
 import { format, label } from '../common/UI'
 
-const colors = ['#22C55E', '#111111', '#F59E0B', '#8B5CF6', '#0EA5E9', '#EF4444', '#84CC16', '#EC4899']
-const muted = '#374151'
-const grid = '#D1CEC4'
-const tooltip = { backgroundColor: '#FFFFFF', border: '2px solid #111111', borderRadius: 10, color: '#111111' }
-const legend = <Legend itemSorter={null} wrapperStyle={{ fontSize: 13 }}/>
+const colors = ['#1589ff', '#b2a0ff', '#e3c985', '#bf9dea', '#69d5db', '#ff9d93', '#99c97b', '#f5a968']
+const muted = '#a3b5cf'
+const grid = '#2a3e5b'
+const tooltip = { backgroundColor: '#142238', border: '1px solid #2a3e5b', borderRadius: 10, color: '#e7effb' }
+const legend = <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }}/>
 
 export default function ResultChart({ spec, rows, names = {}, axisLabels = {}, domain }) {
   if (!spec || !rows.length || ['none', 'table'].includes(spec.type)) return null
   const { type, title, x_key: x, y_keys: ys } = spec
   const seriesName = key => names[key] || label(key)
-  const point = <Tooltip contentStyle={tooltip} itemStyle={{ color: '#111111' }}
-    formatter={(value, name) => [format(value), name]} cursor={{ stroke: '#111111', fill: '#22C55E22' }}/>
+  const point = <Tooltip contentStyle={tooltip} itemStyle={{ color: '#e7effb' }}
+    formatter={(value, name) => [format(value), name]} cursor={{ stroke: '#4a78aa', fill: '#1589ff15' }}/>
   const tickLabel = value => typeof value === 'string' && value.length > 18 ? value.slice(0, 17) + '…' : value
   let chart
   if (type === 'radar') {
     chart = <RadarChart data={rows} outerRadius="68%">
       <PolarGrid stroke={grid}/><PolarAngleAxis dataKey={x} tickFormatter={value => axisLabels[value] || tickLabel(value)} tick={{ fill: muted, fontSize: 11 }}/>
       <PolarRadiusAxis domain={domain} tickCount={5} tick={{ fill: muted, fontSize: 10 }}/>
-      {ys.map((key, i) => <Radar key={key} name={seriesName(key)} dataKey={key} stroke={colors[i]} fill={colors[i]} fillOpacity={0.25} strokeWidth={2} isAnimationActive={false} dot={{ r: 3 }} activeDot={{ r: 5 }}/>)}
+      {ys.map((key, i) => <Radar key={key} name={seriesName(key)} dataKey={key} stroke={colors[i]} fill={colors[i]} fillOpacity={0.18} isAnimationActive={false} dot={{ r: 3 }} activeDot={{ r: 5 }}/>)}
       {point}{legend}
     </RadarChart>
   } else if (type === 'pie') {
-    chart = <PieChart><Pie data={rows} nameKey={x} dataKey={ys[0]} outerRadius="75%" innerRadius="46%" stroke="#111111" strokeWidth={2} isAnimationActive={false}>
+    chart = <PieChart><Pie data={rows} nameKey={x} dataKey={ys[0]} outerRadius="75%" innerRadius="46%" stroke="#142238" isAnimationActive={false}>
       {rows.map((_, i) => <Cell key={i} fill={colors[i % colors.length]}/>)}
     </Pie>{point}{legend}</PieChart>
   } else {
@@ -39,7 +39,7 @@ export default function ResultChart({ spec, rows, names = {}, axisLabels = {}, d
       <YAxis tick={{ fill: muted, fontSize: 11 }} tickFormatter={format} stroke={grid} width={48}/>
       {point}{ys.length > 1 && legend}
       {ys.map((key, i) => <Series key={key} name={seriesName(key)} dataKey={key} stroke={colors[i]} fill={colors[i]} isAnimationActive={false}
-        {...(type === 'line' ? { dot: false, activeDot: { r: 5, strokeWidth: 2 }, strokeWidth: 3 } : { maxBarSize: 48, radius: [6, 6, 0, 0], stroke: '#111111', strokeWidth: 2 })}/>)}
+        {...(type === 'line' ? { dot: false, activeDot: { r: 5, strokeWidth: 2 }, strokeWidth: 2 } : { maxBarSize: 48, radius: [5, 5, 0, 0] })}/>)}
     </Graph>
   }
   return <figure className={'chart chart-' + type}><figcaption>{title}</figcaption><div className="chart-canvas"><ResponsiveContainer debounce={80}>{chart}</ResponsiveContainer></div></figure>

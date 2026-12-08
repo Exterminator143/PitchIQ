@@ -85,9 +85,10 @@ def player_names(dataset_id, schema, question):
 def run_tool(dataset_id, schema, name, arguments, clarification):
     from app.routes import analytics, intelligence, match_lab, scouting, tactics
     from app.safety import Safety, classify
+    from app.agent.visualizations import KINDS, run_visualization
     if classify(name) is not Safety.READ_ONLY:
         raise HTTPException(403, "This action is prohibited for the analytics agent.")
-    if name != "execute_readonly_query" and name not in DESCRIPTIONS.get(tool_scope(schema), {}):
+    if name != "execute_readonly_query" and name not in KINDS and name not in DESCRIPTIONS.get(tool_scope(schema), {}):
         raise HTTPException(422, "This analysis is unavailable for the selected dataset.")
     if isinstance(arguments, str):
         try:
@@ -96,6 +97,8 @@ def run_tool(dataset_id, schema, name, arguments, clarification):
             raise HTTPException(422, "The planner did not supply valid parameters.") from exc
     if not isinstance(arguments, dict) or len(arguments) > 24 or "dataset_id" in arguments:
         raise HTTPException(422, "The analysis parameters are invalid.")
+    if name in KINDS:
+        return run_visualization(dataset_id, schema, name, arguments)
     if name == "execute_readonly_query":
         from app.agent.multi import sql_tool
         return sql_tool(dataset_id, schema, arguments)
@@ -197,6 +200,9 @@ def apply_tool(out, request, schema, name, args):
     item.status = "completed"
     item.observation = {"row_count": len(result["rows"]), "summary": result["summary"], "sql_queries": result.get("sql_queries", [])}
     out.status = "query"
+    out.visualizations = result.get("visualizations", [])
+    if out.visualizations:
+        item.observation["generated_artifacts"] = [artifact["title"] for artifact in out.visualizations]
     out.query_purpose = result["title"]
     out.answer = result["summary"]
     out.analysis = {key: result.get(key) for key in (

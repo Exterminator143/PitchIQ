@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import VisualizationGallery from '../components/charts/VisualizationGallery'
 import { Evidence, ResultActions } from '../components/analyst/Evidence'
 import { Notice } from '../components/common/UI'
 import { canReplay, readAnalyses, storeAnalyses } from '../services/analyses'
@@ -45,7 +46,7 @@ export default function SavedAnalyses({ datasets, selected, choose }) {
             const next = current.filter(entry => entry.id !== result.analysis_id)
             storeAnalyses(next)
             setItems(next)
-            setReceipt('Approved and deleted from Saved Answers.')
+            setReceipt('Approved and deleted from Saved Analyses.')
           }
         }
       }
@@ -79,7 +80,7 @@ export default function SavedAnalyses({ datasets, selected, choose }) {
     }
   }
   return <>
-    <header className="page-heading"><h1>Saved Answers<span>.</span></h1><p>Review evidence saved in this browser.</p></header>
+    <header className="page-heading"><h1>Saved Analyses<span>.</span></h1><p>Review evidence saved in this browser.</p></header>
     <div className="panel filters"><label>Search<input value={search} onChange={event => setSearch(event.target.value)}/></label>
       <label>Dataset<select value={datasetFilter} onChange={event => setDatasetFilter(event.target.value)}>
         <option value="">All datasets</option>{[...new Set(items.map(item => item.dataset))].map(id =>
@@ -113,7 +114,8 @@ export default function SavedAnalyses({ datasets, selected, choose }) {
           <button className="secondary" disabled={Boolean(pending) || deciding} onClick={() => requestDeletion(item)}>Delete snapshot</button>
         </div>
         <ResultActions title={item.title} result={result} dataset={item.dataset} allowSave={false}/>
-        <Evidence result={result}/>
+        <VisualizationGallery result={result} actions={false}/>
+        <Evidence result={result} showRows={!result.visualizations?.length}/>
       </article>
     })}
   </>

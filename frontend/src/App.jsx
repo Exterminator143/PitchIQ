@@ -21,18 +21,43 @@ export default function App() {
   const [selected, setSelected] = useState('')
   const [history, setHistory] = useState([])
   const [loadState, setLoadState] = useState({ pending: true })
+  const [initialization, setInitialization] = useState(null)
   const health = useResource('/health')
   const dataset = datasets.find(item => item.id === selected)
   const overview = useResource(selected ? scoped('/analytics/overview', selected) : null)
 
   useEffect(() => {
     const controller = new AbortController()
-    api('/datasets', { signal: controller.signal }).then(items => {
-      setDatasets(items)
-      setSelected(id => id || items[0]?.id || '')
-      setLoadState({ pending: false })
-    }).catch(error => { if (!controller.signal.aborted) setLoadState({ pending: false, error: error.message }) })
-    return () => controller.abort()
+    const options = { signal: controller.signal }
+    let timer
+    let previousReady
+    async function refresh() {
+      try {
+        const state = await api('/datasets/initialization', options)
+        if (controller.signal.aborted) return
+        setInitialization(state)
+        const ready = state.datasets.filter(job => job.status === 'ready').map(job => job.id).join(',')
+        if (ready !== previousReady) {
+          const items = await api('/datasets', options)
+          if (controller.signal.aborted) return
+          setDatasets(items)
+          setSelected(id => id || items[0]?.id || '')
+          setLoadState({ pending: false })
+          previousReady = ready
+        }
+        if (state.active) timer = window.setTimeout(refresh, 2000)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setLoadState({ pending: false, error: error.message })
+          timer = window.setTimeout(refresh, 4000)
+        }
+      }
+    }
+    refresh()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [])
 
   function choose(id) {
@@ -53,7 +78,7 @@ export default function App() {
       <Route path="/" element={<Analyst key={selected} dataset={dataset} health={health.data} overview={overview} history={history} setHistory={setHistory}/>}/>
       <Route path="/teams" element={<TeamAnalytics key={selected} dataset={dataset} overview={overview}/>}/>
       <Route path="/compare" element={<ComparisonLab key={selected} dataset={dataset} overview={overview}/>}/>
-      <Route path="/data" element={<DataHub dataset={dataset} datasets={datasets} choose={choose} overview={overview} uploaded={uploaded}/>}/>
+      <Route path="/data" element={<DataHub initialization={initialization} dataset={dataset} datasets={datasets} choose={choose} overview={overview} uploaded={uploaded}/>}/>
       <Route path="/discover" element={<Intelligence key={selected + ':discover'} mode="discover" dataset={dataset} overview={overview}/>}/>
       <Route path="/opposition" element={<Intelligence key={selected + ':opposition'} mode="opposition" dataset={dataset} overview={overview}/>}/>
       <Route path="/trends" element={<Intelligence key={selected + ':trend'} mode="trend" dataset={dataset} overview={overview}/>}/>

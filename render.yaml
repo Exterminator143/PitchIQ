@@ -2,16 +2,11 @@ services:
   - type: web
     name: pitchiq
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile.render
     healthCheckPath: /api/health
-    disk:
-      name: pitchiq-data
-      mountPath: /app/data
-      sizeGB: 1
     envVars:
       - key: GEMINI_API_KEY
         sync: false
       - key: PITCHIQ_DEMO_PASSWORD
         sync: false
-

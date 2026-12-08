@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useResource } from '../hooks/useResource'
 import { api } from '../services/api'
+import { SpatialEvidence, TrackingEvidence } from '../components/charts/SpatialEvidence'
 import FootballPitch from '../components/charts/FootballPitch'
 import { Evidence, ResultActions } from '../components/analyst/Evidence'
 import { format, label, Loading, Notice, Stat } from '../components/common/UI'
@@ -14,17 +15,17 @@ function ShotMap({ result, title }) {
   function mark(shot) {
     const selected = active?.shot_id === shot.shot_id
     const radius = shot.xg == null ? .8 : .8 + 2.65 * Math.sqrt(shot.xg)
-    const color = shot.outcome === 'Goal' ? '#FDE047' : '#FFFFFF'
+    const color = shot.outcome === 'Goal' ? '#f7d77b' : '#1589ff'
     const description = [shot.player_name || shot.team, `${shot.minute}′`, shot.outcome,
       shot.xg == null ? 'xG unavailable' : `xG ${format(shot.xg)}`, shot.body_part, shot.shot_type].filter(Boolean).join(' · ')
     return <circle key={shot.match_id + shot.shot_id} cx={shot.x} cy={shot.y} r={radius}
-      fill={shot.xg == null ? 'none' : color} fillOpacity={.9} stroke="#111111"
-      strokeWidth={selected ? .9 : .35} tabIndex={0} aria-label={description}
+      fill={shot.xg == null ? '#11243a' : color} fillOpacity={.72} stroke={selected ? '#ffffff' : color}
+      strokeWidth={selected ? .65 : .35} tabIndex={0} aria-label={description}
       onPointerEnter={() => setActive(shot)} onFocus={() => setActive(shot)} onClick={() => setActive(shot)}><title>{description}</title></circle>
   }
   return <div>
     <FootballPitch title={title || 'Plot of recorded shots toward the right goal'}>{result.rows.map(mark)}</FootballPitch>
-    <p className="muted">Attack toward the right · Yellow marks a goal · White marks other shots · Hollow marks missing xG</p>
+    <p className="muted">Attack toward the right · Gold marks a goal · Hollow marks missing xG</p>
     {active && <p className="shot-detail" role="status">{active.player_name || active.team} · {active.minute}′ · {active.outcome} · xG {format(active.xg)} · {active.body_part || 'Unrecorded body part'} · {active.shot_type || 'Unrecorded shot type'}</p>}
   </div>
 }
@@ -62,8 +63,12 @@ export default function Tactics({ dataset }) {
       setState({ error: error.message })
     }
   }
+  if (dataset?.dataset_type === 'tracking') return <>
+    <header className="page-heading"><h1>Tactical Analysis<span>.</span></h1><p>Explore recorded tracking frames.</p></header>
+    <TrackingEvidence dataset={dataset}/>
+  </>
   return <>
-    <header className="page-heading"><h1>Shot Map<span>.</span></h1><p>Explore recorded shot locations and source expected goals.</p></header>
+    <header className="page-heading"><h1>Tactical Analysis<span>.</span></h1><p>Explore recorded shot locations and source expected goals.</p></header>
     {capability.loading && <Loading>Checking dataset capabilities…</Loading>}
     {!capability.loading && !supported && <Notice>Select a StatsBomb or compatible 120 × 80 event dataset in <Link to="/data">Data Hub</Link>.</Notice>}
     {supported && <form className="panel filters" onSubmit={run}>
@@ -92,6 +97,10 @@ export default function Tactics({ dataset }) {
         {dataset.source_url && <p className="muted">Data source · <a href={dataset.source_url} target="_blank" rel="noreferrer">{dataset.source}</a></p>}
         <div className="evidence-metrics">{Object.entries(item.metrics).map(([key, value]) => <Stat key={key} title={label(key)} value={value}/>)}</div>
         <ShotMap result={item}/>
+        {item.filters.match_id && item.filters.team && data.visualizations?.includes('Passing networks') &&
+          <SpatialEvidence result={item}/>}
+        {data.visualizations?.includes('Passing networks') && (!item.filters.match_id || !item.filters.team) &&
+          <p className="muted">Select one match and team to display the event heatmap and completed pass links.</p>}
         <div className="options">
           <Link className="secondary" to="/" state={{ dataset: dataset.id, analysisContext: { name: 'shots', arguments: Object.fromEntries(Object.entries(item.filters).filter(([key]) => key !== 'dataset_id')) }, question: `Analyze recorded shot locations in ${item.competition} ${item.season}${item.filters.team ? ' for ' + item.filters.team : ''}. Use the shots table and report xG coverage.` }}>Ask AI Analyst</Link>
         </div>

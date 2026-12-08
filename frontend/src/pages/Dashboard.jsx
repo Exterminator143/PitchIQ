@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import VisualizationGallery from '../components/charts/VisualizationGallery'
 import { Evidence } from '../components/analyst/Evidence'
 import { Notice } from '../components/common/UI'
 import { api } from '../services/api'
@@ -8,9 +9,9 @@ import { canReplay, readAnalyses } from '../services/analyses'
 const KEY = 'pitchiq.dashboard.v2'
 function layout() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || { name: 'My Home', widgets: [] }
+    return JSON.parse(localStorage.getItem(KEY)) || { name: 'My Dashboard', widgets: [] }
   } catch {
-    return { name: 'My Home', widgets: [] }
+    return { name: 'My Dashboard', widgets: [] }
   }
 }
 export default function Dashboard({ datasets }) {
@@ -71,7 +72,7 @@ export default function Dashboard({ datasets }) {
         <option value="">All datasets</option>{datasets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     </div>
     {notice && <Notice error>{notice}</Notice>}
-    {!state.widgets.length && <Notice>Add a snapshot from <Link to="/saved">Saved Answers</Link> to start.</Notice>}
+    {!state.widgets.length && <Notice>Add a snapshot from <Link to="/saved">Saved Analyses</Link> to start.</Notice>}
     <div className="grid-two dashboard-grid">
       {state.widgets.map((item, index) => (!filter || item.dataset === filter) && <article className={'panel section-panel ' + (item.wide ? 'widget-wide' : '')} key={item.id}>
         <h2>{item.title}</h2><p>{item.result.summary || item.result.answer}</p>
@@ -82,7 +83,8 @@ export default function Dashboard({ datasets }) {
           {canReplay(item.replay) && <button className="secondary" disabled={Boolean(busy) || !datasets.some(dataset => dataset.id === item.dataset)} onClick={() => refresh(item)}>{busy === item.id ? 'Refreshing…' : 'Refresh'}</button>}
           <button className="secondary" disabled={Boolean(busy)} onClick={() => widgets(state.widgets.filter(widget => widget.id !== item.id))}>Remove</button>
         </div>
-        <Evidence result={item.result}/>
+        <VisualizationGallery result={item.result} actions={false}/>
+        <Evidence result={item.result} showRows={!item.result.visualizations?.length}/>
       </article>)}
     </div>
   </>

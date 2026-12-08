@@ -122,3 +122,42 @@ def compare_shots(request: ShotComparison):
         raise HTTPException(422, "Compare within one dataset, competition and season.")
     return {"status": "query", "first": event_evidence(request.first), "second": event_evidence(request.second)}
 
+
+@router.get("/spatial")
+def spatial(dataset_id: str, match_id: str, team: str, player_id: str | None = None):
+    with open_readonly(dataset_path(dataset_id)) as con:
+        info, _ = shot_source(con)
+        if not {"events", "passes"} <= set(info["tables"]):
+            raise HTTPException(422, "This dataset has no normalized event and pass tables.")
+        heat_sql = """SELECT CAST(FLOOR(LEAST(x,119.999)/10) AS INTEGER) AS pitch_x,
+            CAST(FLOOR(LEAST(y,79.999)/10) AS INTEGER) AS pitch_y, COUNT(*) AS actions
+            FROM events WHERE match_id = ? AND team = ? AND x BETWEEN 0 AND 120 AND y BETWEEN 0 AND 80
+              AND period < 5 AND (? IS NULL OR player_id = ?)
+            GROUP BY pitch_x,pitch_y ORDER BY pitch_x,pitch_y"""
+        pass_sql = """SELECT player_id, recipient_id, MAX(player_name) AS passer, MAX(recipient_name) AS recipient,
+            COUNT(*) AS passes, AVG(x) AS x, AVG(y) AS y, AVG(end_x) AS end_x, AVG(end_y) AS end_y
+            FROM passes WHERE match_id = ? AND team = ? AND period < 5 AND outcome IS NULL
+              AND player_id IS NOT NULL AND recipient_id IS NOT NULL AND x IS NOT NULL AND y IS NOT NULL
+              AND x BETWEEN 0 AND 120 AND y BETWEEN 0 AND 80
+              AND end_x BETWEEN 0 AND 120 AND end_y BETWEEN 0 AND 80 AND (? IS NULL OR player_id = ?)
+            GROUP BY player_id,recipient_id ORDER BY passes DESC,player_id,recipient_id LIMIT 40"""
+        params = [match_id, team, player_id, player_id]
+        return {"heatmap": records(con, heat_sql, params), "network": records(con, pass_sql, params),
+            "method": "Event starts in ten-unit bins. Edges show up to 40 completed passer-recipient pairs at mean origin and destination coordinates. Event locations are discrete actions.",
+            "sql_queries": [{"sql": stmt, "parameters": params} for stmt in (heat_sql, pass_sql)]}
+
+@router.get("/tracking")
+def tracking(dataset_id: str, frame_id: int | None = None):
+    with open_readonly(dataset_path(dataset_id)) as con:
+        info = metadata(con)
+        if info.get("dataset_type") != "tracking":
+            raise HTTPException(422, "Select a tracking dataset in Data Hub.")
+        if frame_id is None:
+            sql = "SELECT DISTINCT frame_id FROM tracking_frames ORDER BY frame_id LIMIT 1000"
+            return {"frames": [row["frame_id"] for row in records(con, sql)], "data_source": info}
+        sql = """SELECT frame_id, timestamp_seconds, period, side, entity_id, x_source, y_source
+                 FROM tracking_frames WHERE frame_id = ? ORDER BY side, entity_id LIMIT 100"""
+        points = records(con, sql, [frame_id])
+        if not points:
+            raise HTTPException(404, "Tracking frame is unavailable.")
+        return {"points": points, "sql": sql, "parameters": [frame_id]}

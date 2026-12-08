@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronDown, Clock3, Code2, Copy, Layers, Sparkles } from 'lucide-react'
 import Activity from './Activity'
+import VisualizationGallery from '../charts/VisualizationGallery'
 import ResultChart from '../charts/ResultChart'
 import { Table } from '../common/UI'
 import { ResultActions } from './Evidence'
@@ -28,7 +29,8 @@ export default function Answer({ result, clarify, pending, question }) {
       aria-label="Clarification answer" maxLength={240} required/><button className="secondary" disabled={pending}>Continue analysis</button></form>}
     <Activity result={result}/>
     {result.insights?.length > 0 && <ul className="insights">{result.insights.map((insight, i) => <li key={i}>{insight}</li>)}</ul>}
-    <ResultChart spec={result.chart} rows={result.rows ?? []}/>
+    <VisualizationGallery result={result}/>
+    {!result.visualizations?.length && <ResultChart spec={result.chart} rows={result.rows ?? []}/>}
     {result.selected_metrics?.length > 0 && <div className="options">{result.selected_metrics.map((metric, i) => <span className="pill" key={i}>{metric}</span>)}</div>}
     {result.rows?.length > 0 && <ResultActions title={result.query_purpose || question} result={result} dataset={result.data_source.id} question={question}/>}
     {result.rows?.length > 0 && <details open={result.chart?.type === 'table'}>

@@ -4,10 +4,16 @@ from starlette.concurrency import run_in_threadpool
 
 from app import config
 from app.database.connection import dataset_path, open_readonly
+from app.default_datasets import initialization
 from app.database.ingestion import ingest
 from app.database.queries import inspect_schema, metadata, records
 
 router = APIRouter(prefix="/api/datasets")
+
+@router.get("/initialization")
+def dataset_initialization():
+    return initialization.status()
+
 
 @router.get("")
 def list_datasets():
@@ -16,7 +22,7 @@ def list_datasets():
         try:
             with open_readonly(dataset_path(path.stem)) as con:
                 datasets.append(metadata(con))
-        except (duckdb.Error, HTTPException):
+        except (duckdb.Error, HTTPException, OSError, ValueError):
             continue
     return sorted(datasets, key=lambda row: (row["id"] != "epl-2324", row["name"].casefold()))
 
@@ -48,4 +54,3 @@ def preview(dataset_id: str, table: str | None = None):
             raise HTTPException(404, "Table not found.")
         rows = records(con, f"SELECT * FROM {name} LIMIT 15")
         return {"table": name, "columns": list(rows[0]) if rows else [], "rows": rows}
-
