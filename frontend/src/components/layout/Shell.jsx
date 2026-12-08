@@ -60,7 +60,7 @@ export default function Shell({ children, datasets, selected, choose, health, lo
         <div className="top-title"><button ref={menuToggle} className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(true)}><Menu size={22}/></button><span className="current-page">{title}</span></div>
         <div className="top-actions">
           <label className={datasets.length ? 'dataset-select' : 'dataset-select empty'}><Database size={15}/><select aria-label="Active dataset" value={selected} onChange={event => choose(event.target.value)} disabled={!datasets.length}>
-            {!datasets.length && <option value="">{loadingDatasets ? 'Loading datasets…' : 'No data loaded yet'}</option>}{datasets.map(data => <option value={data.id} key={data.id}>{data.name}</option>)}
+            {!datasets.length && <option value="">{loadingDatasets ? 'Loading datasets…' : 'Try sample datasets'}</option>}{datasets.map(data => <option value={data.id} key={data.id}>{data.name}</option>)}
           </select></label>
           {health.data?.read_only && <span className="security" aria-label="Read-only analytics"><ShieldCheck size={16}/><span>Safe view-only mode</span></span>}
         </div>
