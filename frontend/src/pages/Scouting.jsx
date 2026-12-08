@@ -25,6 +25,7 @@ export default function Scouting({ mode, dataset, datasets, choose }) {
   const [formation, setFormation] = useState('4-3-3')
   const [locks, setLocks] = useState({})
   const [unit, setUnit] = useState('full')
+  const [allowMinutes, setAllowMinutes] = useState(true)
   const [preflight, setPreflight] = useState({})
   const [lockSlot, setLockSlot] = useState('')
   const [lockPlayer, setLockPlayer] = useState('')
@@ -46,7 +47,7 @@ export default function Scouting({ mode, dataset, datasets, choose }) {
   const activeCriteria = Object.fromEntries(Object.entries(criteria).filter(([key, value]) =>
     value !== '' && (!isLineup || (hasAge || !['minimum_age', 'maximum_age'].includes(key))
       && (hasNationality || key !== 'nationality') && (hasValues || !['maximum_value', 'currency', 'valuation_date'].includes(key)))))
-  const lineupBody = JSON.stringify({ ...scope, ...activeCriteria, formation, unit, locks })
+  const lineupBody = JSON.stringify({ ...scope, ...activeCriteria, formation, unit, locks, allow_minutes_fallback: allowMinutes })
   const budgetIncomplete = Boolean(activeCriteria.maximum_value && (!/^[A-Z]{3}$/.test(criteria.currency ?? '') || !criteria.valuation_date))
   useEffect(() => {
     if (!isLineup || !supported || !season || !roster.data || budgetIncomplete) return
@@ -116,6 +117,9 @@ export default function Scouting({ mode, dataset, datasets, choose }) {
       {isLineup && <label>Optimize<select value={unit} onChange={event => {
         setUnit(event.target.value); setLocks({}); setLockSlot(''); setState({})
       }}><option value="full">Starting XI</option><option value="attack">Attacking unit (midfield and forwards)</option></select></label>}
+      {isLineup && unit === 'full' && <label className="heatmap-checkbox"><input type="checkbox" checked={allowMinutes}
+        onChange={event => { setAllowMinutes(event.target.checked); setLocks({}); setLockSlot(''); setState({}) }}/>
+        Use recorded minutes when goalkeeper or defender metrics are missing</label>}
       <label>Minimum minutes<input disabled={!hasMinutes} type="number" min="0" value={criteria.minimum_minutes} onChange={event => criterion('minimum_minutes', Number(event.target.value))}/></label>
       <label>Maximum age<input disabled={!hasAge} type="number" min="12" max="100" value={criteria.maximum_age ?? ''} onChange={event => criterion('maximum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>
       {mode === 'lineup' && <label>Minimum age<input disabled={!hasAge} type="number" min="12" max="100" value={criteria.minimum_age ?? ''} onChange={event => criterion('minimum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>}
@@ -132,9 +136,9 @@ export default function Scouting({ mode, dataset, datasets, choose }) {
       {isLineup && <section>
         <h2>Position coverage</h2>
         {budgetIncomplete ? <p>Enter the budget currency and valuation date.</p> : coverage.result ?
-          <><p>{coverage.result.eligible_players} eligible unique players. Scoring requires two recorded metrics per player.</p>
-          <Table columns={['position', 'needed', 'position_eligible', 'eligible', 'missing_metrics']}
-            rows={coverage.result.coverage.map(row => ({ ...row, missing_metrics: row.missing_metrics.map(label).join(', ') || '—' }))}/></>
+          <><p>{coverage.result.eligible_players} eligible unique players. Performance scoring requires two recorded metrics per player.</p>
+          <Table columns={['position', 'needed', 'position_eligible', 'eligible', 'selection_basis', 'missing_metrics']}
+            rows={coverage.result.coverage.map(row => ({ ...row, selection_basis: row.minutes_fallback ? 'Recorded minutes' : row.eligible ? 'Positional performance' : 'Unavailable', missing_metrics: row.missing_metrics.map(label).join(', ') || '—' }))}/></>
           : coverage.error ? <Notice error>{coverage.error}</Notice> : <p role="status">Checking positional coverage…</p>}
         <div className="options">
           <label>Lock slot<select value={lockSlot} onChange={event => setLockSlot(event.target.value)}>

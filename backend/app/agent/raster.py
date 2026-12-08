@@ -91,7 +91,9 @@ def render_png(artifact):
                         draw.ellipse((px-radius, py-radius, px+radius, py+radius), fill="#0868cc")
                         draw.text((px, py), str(row["position_number"]), font_size=13, fill="#fff", anchor="mm")
                     if row.get("slot"):
-                        caption = f"{row['slot']} {row['player_name'].split()[-1]} ({row['performance_score']:.0f})"
+                        score = row["performance_score"]
+                        detail = f"{score:.0f}" if score is not None else f"{row['minutes']:.0f} min"
+                        caption = f"{row['slot']} {row['player_name'].split()[-1]} ({detail})"
                         draw.text((px, py + 7), caption[:25], font_size=11, fill="#fff", anchor="mt")
             write(30, 514, "Pitch coordinates: 120 × 80 display units", 13)
         write(30, 552, f"{artifact['source']}  |  {len(rows)} returned observations", 13)

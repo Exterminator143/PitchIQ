@@ -25,7 +25,7 @@ DESCRIPTIONS = {
     "player_stats": {
         "similar": "Provide competition, season, player_id and reference_team. Optional count, minimum_minutes and maximum_age.",
         "gems": "Provide competition, season, position GK/DEF/MID/FWD. Optional minimum_percentile, metric, maximum_age and minimum_minutes.",
-        "lineup": "Provide competition, season and formation. Optional unit (full or attack), minimum_age, maximum_age, minimum_minutes, club, nationality, maximum_value, currency, valuation_date and locks. Use attack for an attacking-unit request. Partial selections expose positional coverage.",
+        "lineup": "Provide competition, season and formation. Optional unit (full or attack), minimum_age, maximum_age, minimum_minutes, club, nationality, maximum_value, currency, valuation_date, locks and allow_minutes_fallback. Use attack for an attacking-unit request. When positional performance is unavailable, eligible goalkeeper and defender picks can use recorded minutes and have no performance score. Partial selections expose positional coverage.",
     },
     "events": {
         "shots": "Provide competition and season. Optional team, match_id, player_id, goals_only and min_xg.",

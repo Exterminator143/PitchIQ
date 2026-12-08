@@ -7,6 +7,35 @@ from app.lineup_solver import solve_assignment
 from app.routes.scouting import FORMATIONS
 
 
+def test_lineup_uses_recorded_minutes_without_faking_defensive_metrics(client, directory):
+    from app.database.specialized import ingest_players
+
+    header = "player_id,player_name,team,competition,season,position,secondary_positions,minutes,goals,assists,key_passes"
+    lines = [header]
+    for position, count in (("GK", 2), ("DEF", 5), ("MID", 3), ("FWD", 3)):
+        for number in range(count):
+            player = f"{position}-{number}"
+            lines.append(f"{player},{player},Club,League,2024,{position},,{900 + number * 90},{number},{number},{number + 1}")
+    lines.append("mixed,Mixed Player,Club,League,2024,DEF,FWD,2000,0,0,0")
+    dataset = ingest_players("\n".join(lines).encode(), "players.csv", "player_stats", {})["id"]
+    body = {"dataset_id": dataset, "competition": "League", "season": "2024"}
+    response = client.post("/api/lineups/optimize", json=body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["lineup_status"] == "optimal"
+    assert len({row["player_id"] for row in result["rows"]}) == 11
+    by_slot = {row["slot"]: row for row in result["rows"]}
+    fallback = [row for row in result["rows"] if row["slot"].startswith(("GK", "DEF"))]
+    assert by_slot["GK"]["player_id"] == "GK-1"
+    assert len(fallback) == result["metrics"]["minutes_fallback_players"] == 5
+    assert all(row["player_id"] != "mixed" for row in fallback)
+    assert all(row["performance_score"] is None and row["selection_basis"] == "Recorded minutes"
+               and not result["radars"][row["player_id"]] for row in fallback)
+    strict = client.post("/api/lineups/optimize", json={**body, "allow_minutes_fallback": False}).json()
+    assert strict["lineup_status"] == "infeasible"
+    assert len(strict["rows"]) == 6
+
+
 @pytest.mark.parametrize("formation", FORMATIONS)
 def test_large_pool_with_budget_and_locked_player(formation):
     counts = (1, *FORMATIONS[formation])

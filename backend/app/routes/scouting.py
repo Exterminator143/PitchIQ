@@ -52,6 +52,7 @@ class Lineup(PlayerScope):
     formation: Literal["4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "3-4-3"] = "4-3-3"
     locks: dict[str, str] = Field(default_factory=dict, max_length=11)
     unit: Literal["full", "attack"] = "full"
+    allow_minutes_fallback: bool = True
 
 def player_source(dataset_id, table="player_season_stats"):
     connection = open_readonly(dataset_path(dataset_id))
@@ -268,17 +269,22 @@ def prepare_lineup(request):
     needs = Counter(slot.rstrip("0123456789") for slot in slots)
     for group, keys in profiles.items():
         scored = positions_scores(cohort, group, keys)
-        count = 0
         ranked_metrics = {key for _, _, ranks in scored for key in ranks}
-        for row, _, ranks in scored:
-            if len(ranks) < 2:
-                continue
-            count += 1
+        performance = [(row, ranks) for row, _, ranks in scored if len(ranks) >= 2]
+        minutes_pool = [row for row, _, _ in scored if position_groups(row) == [group]]
+        fallback = request.allow_minutes_fallback and group in {"GK", "DEF"} and not performance and bool(minutes_pool)
+        if fallback:
+            most_minutes = max(row["minutes"] for row in minutes_pool)
+            profiles_for_group = [(row, 100 * row["minutes"] / most_minutes, {}) for row in minutes_pool]
+        else:
+            profiles_for_group = [(row, mean(ranks.values()), ranks) for row, ranks in performance]
+        for row, score, ranks in profiles_for_group:
             cost = Decimal(str(row["market_value"])) if request.maximum_value is not None else Decimal(0)
             item = candidates.setdefault(row["player_id"], (row, {}, cost))
-            item[1][group] = {"score": mean(ranks.values()), "ranks": ranks}
+            item[1][group] = {"score": score, "ranks": ranks, "minutes_fallback": fallback}
         coverage.append({"position": group, "needed": needs[group], "position_eligible": len(scored),
-                         "eligible": count, "missing_metrics": [key for key in keys if key not in ranked_metrics]})
+                         "eligible": len(profiles_for_group), "minutes_fallback": fallback,
+                         "missing_metrics": [key for key in keys if key not in ranked_metrics]})
     for slot, identity in request.locks.items():
         candidate = candidates.get(identity)
         if candidate is None or slot.rstrip("0123456789") not in candidate[1]:
@@ -326,6 +332,13 @@ def lineup_points(rows, slots, formation):
             for row in rows]
 
 
+def lineup_card(slot, score, row, profile):
+    fallback = profile["minutes_fallback"]
+    return {"slot": slot, **card(row),
+            "selection_basis": "Recorded minutes" if fallback else "Positional performance",
+            "performance_score": None if fallback else round(score, 2)}
+
+
 @router.post("/lineups/optimize")
 def lineup(request: Lineup):
     from app.agent.raster import render_png
@@ -343,20 +356,25 @@ def lineup(request: Lineup):
         if slot in by_slot:
             identity, score = by_slot[slot]
             row, profiles, _ = candidates[identity]
-            rows.append({"slot": slot, **card(row), "performance_score": round(score, 2)})
+            rows.append(lineup_card(slot, score, row, profiles[group]))
             radars[identity] = [{"metric": key, "percentile": round(value, 2)} for key, value in profiles[group]["ranks"].items()]
         if slot not in request.locks:
             starter_cost = candidates[by_slot[slot][0]][2] if slot in by_slot else Decimal(0)
             options = [(identity, profile[group]["score"]) for identity, (_, profile, value) in candidates.items()
                        if identity not in selected and group in profile and (budget is None or cost - starter_cost + value <= budget)]
             for identity, score in sorted(options, key=lambda item: (-item[1], item[0]))[:2]:
-                alternatives.append({"slot": slot, **card(candidates[identity][0]), "performance_score": round(score, 2)})
+                row, profile, _ = candidates[identity]
+                alternatives.append(lineup_card(slot, score, row, profile[group]))
     complete = len(rows) == len(slots)
     lineup_status = solver_status if complete else "infeasible" if solver_status == "optimal" else "unresolved"
     target = "starting XI" if request.unit == "full" else "attacking unit"
     title = f"{request.formation} {target}"
     summary = (f"Selected {len(rows)} of {len(slots)} slots. Target status: {lineup_status}. "
                f"Solver status: {solver_status.replace('_', ' ')}.")
+    minutes_picks = sum(row["performance_score"] is None for row in rows)
+    if minutes_picks:
+        summary += f" Selected {minutes_picks} goalkeeper or defender slots using recorded minutes."
+    performance_scores = [row["performance_score"] for row in rows if row["performance_score"] is not None]
     valuation_keys = {(row["currency"], row["valuation_date"]) for row in rows}
     valued = bool(rows) and len(valuation_keys) == 1 and all(row["market_value"] is not None and row["currency"] and row["valuation_date"] for row in rows)
     total = sum(row["market_value"] for row in rows) if valued else None
@@ -370,8 +388,11 @@ def lineup(request: Lineup):
             bench_ids.add(option["player_id"])
     ages = [row["age"] for row in rows if row["age"] is not None]
     method = ("Sparse binary assignment maximizes filled slots, then total positional midrank score. "
-              "Each score averages at least two recorded metric percentiles; counting metrics are per 90. "
+              "Each performance score averages at least two recorded metric percentiles. Counting metrics are per 90. "
               "Formation slots enforce recorded broad position eligibility.")
+    if any(entry["minutes_fallback"] for entry in preflight["coverage"]):
+        method += (" When no goalkeeper or defender meets the performance threshold for their role, "
+                   "the optional minutes fallback ranks players listed only in that broad position by recorded playing time.")
     artifacts = []
     if rows:
         artifact = {"kind": "points", "title": title, "rows": lineup_points(rows, slots, request.formation),
@@ -386,10 +407,12 @@ def lineup(request: Lineup):
                            "total_market_value": total,
                            "currency": rows[0]["currency"] if valued else None,
                            "valuation_date": rows[0]["valuation_date"] if valued else None,
-                           "mean_performance_score": mean(row["performance_score"] for row in rows) if rows else None,
+                           "mean_performance_score": mean(performance_scores) if performance_scores else None,
+                           "minutes_fallback_players": minutes_picks,
                            "filled_slots": len(rows), "target_slots": len(slots), "solver_status": solver_status,
                            "lineup_status": lineup_status, "solver_timeout_seconds": TIME_LIMIT},
                   tables={"Suggested substitutes": substitutes, "Alternative candidates by slot": alternatives}, sample_size=len(candidates),
                   limitations=["Position groups describe eligibility rather than tactical roles.",
+                               *(["Recorded minutes measure playing time. Defensive and goalkeeper performance is unavailable for minutes-based picks."] if minutes_picks else []),
                                "Alternatives are individual substitutions, not a jointly optimized bench.",
                                "Valuations use the recorded currency and date in the imported source."])
