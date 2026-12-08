@@ -15,6 +15,7 @@ FEATURES = {
     "team_matches": ["team_analytics", "discover", "opposition", "trends", "simulation", "prediction"],
     "player_stats": ["player_scout", "hidden_gems", "starting_xi"],
     "events": ["shot_maps"],
+    "tracking": ["tracking_replay"],
 }
 
 @router.get("/{dataset_id}/capabilities")
@@ -34,8 +35,15 @@ def capabilities(dataset_id: str):
             else:
                 scope["date_range"] = [str(value) for value in con.execute(
                     "SELECT MIN(match_date), MAX(match_date) FROM matches").fetchone()]
-                if dataset_id == "epl-2324":
-                    scope["competitions"] = ["Premier League"]
+                if dataset_id == "epl-2324" or info.get("competition"):
+                    scope["competitions"] = [info.get("competition", "Premier League")]
+        counts = {table: item["row_count"] for table, item in info["tables"].items()}
+        if "shots" in counts and "event_matches" not in counts:
+            counts["event_matches"] = con.execute("SELECT COUNT(DISTINCT match_id) FROM shots").fetchone()[0]
+        if "tracking_frames" in counts:
+            counts["tracking_frame_count"], counts["tracking_player_ids"] = con.execute(
+                "SELECT COUNT(DISTINCT frame_id), COUNT(DISTINCT entity_id) FILTER (WHERE side <> 'Ball') FROM tracking_frames"
+            ).fetchone()
     columns = {table: meta["columns"] for table, meta in info["tables"].items()}
     metrics = [key for key, value in info["metrics"].items() if value["available"]]
     if kind == "events":
@@ -47,7 +55,13 @@ def capabilities(dataset_id: str):
                    and column["missing"] < info["tables"]["player_season_stats"]["row_count"]]
     return {**info, **scope, "dataset_id": dataset_id, "dataset_type": kind,
             "source_url": info.get("source_url") or (info["source"] if info["source"].startswith("https://") else None),
-            "row_count": info["input_rows"], "available_columns": columns,
+            "row_count": info["input_rows"], "table_counts": counts, "storage_bytes": path.stat().st_size,
+            "visualizations": (["Shot maps"] if kind == "events" else [])
+                + (["Event heatmaps", "Passing networks"] if {"events", "passes"} <= counts.keys() else [])
+                + (["Rolling trends", "Team radar"] if kind == "team_matches" else [])
+                + (["Player radar", "Recruitment rankings", "Lineup maps"] if kind == "player_stats" else [])
+                + (["Tracking frame replay"] if kind == "tracking" else []),
+            "available_columns": columns,
             "supported_metrics": metrics, "supported_features": ["sql_analyst", "csv_export", *FEATURES.get(kind, [])],
             "missing_data_summary": {table: {column["name"]: column["missing"] for column in entries}
                                      for table, entries in columns.items()},

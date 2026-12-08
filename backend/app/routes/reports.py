@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 
 from app.agent.orchestrator import ask
 from app.agent.schemas import AskRequest
-from app.routes import intelligence, match_lab, scouting, tactics
+from app.agent.tools import ToolClarification
+from app.routes import datasets, intelligence, match_lab, scouting, tactics
+from app.agent.visualizations import VisualArgs, run_visualization
 
 router = APIRouter(prefix="/api/reports")
 REPORTS = OrderedDict()
@@ -49,9 +51,16 @@ class LineupReport(scouting.Lineup):
 class ShotReport(tactics.ShotFilter):
     kind: Literal["shots"]
 
+class EventScoutReport(BaseModel):
+    kind: Literal["event_scout"]
+    dataset_id: str
+    match_id: str
+    player_id: str
+
+
 class ReportRequest(BaseModel):
     analysis: Annotated[OppositionReport | DiscoveryReport | PredictionReport | ScenarioReport | QuestionReport | SeasonReport
-                        | ScoutReport | GemsReport | LineupReport | ShotReport,
+                        | ScoutReport | GemsReport | LineupReport | ShotReport | EventScoutReport,
                         Field(discriminator="kind")]
 
 def season_report(request):
@@ -162,7 +171,19 @@ def generate_report(request: ReportRequest):
     builders = {"opposition": intelligence.opposition, "discover": intelligence.discover, "prediction": match_lab.match_prediction,
                 "simulation": match_lab.simulate, "season": season_report, "similar": scouting.similar,
                 "gems": scouting.hidden_gems, "lineup": scouting.lineup, "shots": tactics.event_evidence}
-    result = ask(source).model_dump() if source.kind == "question" else builders[source.kind](source)
+    if source.kind == "event_scout":
+        args = VisualArgs(match_id=source.match_id, player_id=source.player_id)
+        try:
+            result = run_visualization(source.dataset_id, datasets.schema(source.dataset_id),
+                                       "generate_scouting_report", args.model_dump())
+        except ToolClarification as exc:
+            raise HTTPException(422, "Select a recorded match before generating a scouting report.") from exc
+        if not result["rows"]:
+            raise HTTPException(422, "No recorded scouting observations for this selection.")
+    elif source.kind == "question":
+        result = ask(source).model_dump()
+    else:
+        result = builders[source.kind](source)
     if result["status"] != "query":
         raise HTTPException(422, result.get("answer") or "The analysis needs more information before generating a report.")
     result.setdefault("title", result.get("query_purpose") or "PitchIQ analysis")

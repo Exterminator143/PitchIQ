@@ -290,3 +290,11 @@ tr.highlight { background: var(--amber); }
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+.visualization-gallery { margin: 16px 0; }
+.visualization-gallery > h2 { margin-bottom: 9px; }
+.visualization-card { background: #102c22; color: #edf8ef; }
+.visualization-card:fullscreen, .visualization-expanded { padding: 22px; overflow: auto; background: #102c22; }
+.visualization-expanded { position: fixed; inset: 10px; z-index: 10; }
+.visualization-card .football-pitch { background: repeating-linear-gradient(90deg,#193b2a 0% 8.33%,#234e37 8.33% 16.66%); }
+.visualization-card .muted { color: #bdd5c8; }
+.visualization-card .options { align-items: center; }

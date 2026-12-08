@@ -40,6 +40,7 @@ export default function Activity({ result }) {
           {step.error && <p className="activity-error">{step.error}</p>}
           {step.fallback && <p className="muted">Recovery · {step.fallback}</p>}
           {observation.summary && <p>{observation.summary}</p>}
+          {observation.generated_artifacts?.length > 0 && <p className="muted">Generated · {observation.generated_artifacts.join(', ')}</p>}
           {observation.tables && <p className="muted">Available tables · {observation.tables.join(', ')}</p>}
           {observation.row_count != null && <p className="muted">Observations returned · {observation.row_count}</p>}
           {observation.method && <p className="muted">{observation.method}</p>}

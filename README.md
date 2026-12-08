@@ -63,6 +63,8 @@ The sidebar now includes Discover, Opposition Scout, Performance Trends, What-If
 
 ### New datasets
 
+See [DATASET_INVENTORY.md](DATASET_INVENTORY.md) for the verified provider samples, schema coverage, import commands and deployment limits.
+
 Use the upload type in Data Hub to choose player stats, profiles, market valuations or compatible shot events. Use canonical headers or enter a mapping object from canonical names to source names, for example `{"player_id":"Registration Number"}`. Player season statistics require `player_id`, `player_name`, `team`, `competition`, `season`, `minutes` and position or primary position. Keep one row per player ID, competition, season and club stint. Uploads preserve original bytes in a private local archive. Separate profiles or valuations are inspectable through the Analyst. The scouting tools use valuations included with the player statistics and require one currency and valuation date for budgeted filters. They do not merge separate datasets or infer identity from names.
 
 To import the local tactical demonstration from [StatsBomb Open Data](https://github.com/statsbomb/open-data), run from the repository root using the same startup Python interpreter.

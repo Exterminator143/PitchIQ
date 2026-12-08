@@ -2,6 +2,7 @@ from time import perf_counter
 
 from app.agent import gemini_client, prompts
 from app.agent.multi import SQL_GUIDANCE, run_sequence
+from app.agent.visualizations import registry, planner_context
 from app.agent.tools import DESCRIPTIONS, apply_tool, player_names, tool_scope
 from app.agent.metrics import METRICS, resolve_metric
 from app.agent.schemas import Activity, Chart, Interpretation, Plan, Response
@@ -63,7 +64,8 @@ def ask(request):
     history = [turn.model_dump() for turn in request.history if turn.dataset_id == request.dataset_id]
     payload = {"question": request.question, "clarification": request.clarification,
                "history": history, "tables": schema["tables"], "metrics": schema["metrics"], "teams": teams,
-               "tool_registry": {**DESCRIPTIONS.get(tool_scope(schema), {}), **SQL_GUIDANCE},
+               "tool_registry": {**DESCRIPTIONS.get(tool_scope(schema), {}), **SQL_GUIDANCE, **registry(schema)},
+               **planner_context(request.dataset_id, schema, request.question),
                "matching_players": player_names(request.dataset_id, schema, request.question)}
     types = {table: {column["name"]: column["type"] for column in meta["columns"]}
              for table, meta in schema["tables"].items()}

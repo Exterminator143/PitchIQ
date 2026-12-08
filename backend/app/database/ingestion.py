@@ -97,7 +97,7 @@ def normalize(frame):
         sides.append(side)
     return matches, pd.concat(sides, ignore_index=True)
 
-def ingest(raw, filename, default=False):
+def ingest(raw, filename, default=False, provenance=None):
     if not filename or len(filename) > 180 or re.search(r'[\\/:\x00-\x1f]', filename) or not filename.lower().endswith(".csv"):
         raise ValueError("Choose a CSV file with a valid filename.")
     frame = read_csv(raw)
@@ -118,6 +118,7 @@ def ingest(raw, filename, default=False):
     metadata = {"id": dataset_id, "name": "Premier League 2023/24" if default else filename,
                 "football": football, "source": config.SOURCE if default else filename,
                 "input_rows": len(frame), "tables": [*tables, *(["team_season_stats"] if football else [])]}
+    metadata.update(provenance or {})
     return persist_dataset(metadata, tables)
 
 def persist_dataset(metadata, tables, raw=None):
@@ -126,7 +127,7 @@ def persist_dataset(metadata, tables, raw=None):
     tmp = config.DATA / f"{uuid4().hex}.tmp"
     archive = config.DATA / f"{metadata['id']}.source.csv"
     try:
-        with duckdb.connect(str(tmp)) as connection:
+        with duckdb.connect(str(tmp), config={"threads": "1", "memory_limit": "96MB"}) as connection:
             for name, data in tables.items():
                 connection.register("incoming", data)
                 connection.execute(f"CREATE TABLE {name} AS SELECT * FROM incoming")
