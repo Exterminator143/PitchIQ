@@ -12,3 +12,4 @@ outputs
 *.duckdb
 *.zip
 
+pitchiq-seed-*.txt

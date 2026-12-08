@@ -65,7 +65,7 @@ def persist_special(dataset_type, name, source, tables, raw=None, **extras):
             "ingestion_timestamp": datetime.now(timezone.utc).isoformat(), **extras}
     return persist_dataset(info, tables, raw=raw)
 
-def ingest_players(raw, filename, kind, mapping):
+def ingest_players(raw, filename, kind, mapping, *, provenance=None):
     scope = {"player_id", "player_name"}
     if kind == "player_stats":
         scope.update(("competition", "season", "team", "minutes"))
@@ -99,7 +99,7 @@ def ingest_players(raw, filename, kind, mapping):
     if frame.duplicated(keys).any():
         raise ValueError("Duplicate player records in the same scope. Use stable player IDs and separate club stints.")
     table = {"player_stats": "player_season_stats", "player_profiles": "players", "market_values": "player_market_values"}[kind]
-    return persist_special(kind, filename, filename, {table: frame}, raw=raw)
+    return persist_special(kind, filename, filename, {table: frame}, raw=raw, **(provenance or {}))
 
 SHOT_FIELDS = {"shot_id", "match_id", "player_id", "player_name", "team", "competition", "season",
                "period", "minute", "second", "x", "y", "end_x", "end_y", "xg",
@@ -118,8 +118,8 @@ def validate_shots(frame):
         raise ValueError("Shot identity, location and scope are required. Duplicate shots are invalid.")
     return frame
 
-def ingest_shots(raw, filename, mapping):
+def ingest_shots(raw, filename, mapping, *, provenance=None):
     frame = map_frame(raw, SHOT_FIELDS, SHOT_REQUIRED, mapping, string_columns=SHOT_FIELDS - SHOT_NUMERIC)
     return persist_special("events", filename, filename, {"shots": validate_shots(frame)}, raw=raw,
-                           coordinates="StatsBomb-compatible 120 × 80, attack toward x=120")
+                           coordinates="StatsBomb-compatible 120 × 80, attack toward x=120", **(provenance or {}))
 
