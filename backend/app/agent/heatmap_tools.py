@@ -7,7 +7,12 @@ from app import heatmaps
 from app.routes.intelligence import envelope
 
 SCOPE = "Provide match_id from available matches; optional team, player_id, or exact player_name. "
-OPTIONS = "Optional layer (activity, attack, defence, pass_origin, pass_destination, shots, xg, carries, touches, average_positions), half, start_minute, end_minute, bin_size, smoothing, normalization."
+OPTIONS = (
+    "Optional layer (activity, attack, defence, pass_origin, pass_destination, shots, xg, carries, touches, average_positions), "
+    "half (all/first/second/extra), start_minute, end_minute, include_shootouts (false by default), "
+    "render_mode (smooth by default, contours, grid), smoothing (0 to 12 pitch units), bin_size (5/10/20 for grid), "
+    "normalization (count/percent/density/per90), palette (inferno/turbo), orientation (horizontal/vertical), opacity (0.1 to 1)."
+)
 TOOLS = {
     "inspect_event_dataset": "List available matches, heatmap layers and source coverage. Optional match_id.",
     "generate_player_heatmap": SCOPE + "Requires a recorded player. " + OPTIONS,
@@ -15,7 +20,7 @@ TOOLS = {
     "generate_defensive_heatmap": SCOPE + "Render defensive actions.",
     "generate_passing_heatmap": SCOPE + "Use layer pass_origin or pass_destination.",
     "generate_xg_heatmap": SCOPE + "Render recorded xG weighted bins.",
-    "compare_heatmaps": "Provide first and second objects, each with match_id and scope/filters. Use identical layer, bin_size, smoothing and normalization for both. For half comparison use half first and second.",
+    "compare_heatmaps": "Provide first and second objects, each with match_id and scope/filters. Use identical display, normalization and shootout settings for both. For half comparison use half first and second.",
     "calculate_pitch_zone_statistics": SCOPE + OPTIONS,
     "generate_tactical_report": SCOPE + "Generate a heatmap and documented zone statistics. " + OPTIONS,
 }
@@ -36,8 +41,8 @@ def scoped(dataset_id, arguments, clarification=None):
                    if all(not args.get(key) or row[key] == args[key] for key in ("competition", "season"))]
         if not matches:
             raise HTTPException(422, "No recorded matches fit the selected competition and season.")
-        labels = {f"{row.get('home_team', '')} vs {row.get('away_team', '')} (ID {row['match_id']})":
-                  str(row["match_id"]) for row in matches[:12]}
+        labels = {f"{row.get('title') or 'Recorded match'} ({row.get('match_date') or row.get('season') or 'undated'}, fixture {index})":
+                  str(row["match_id"]) for index, row in enumerate(matches[:12], 1)}
         if clarification in labels:
             match = labels[clarification]
         elif len(matches) == 1:
@@ -69,7 +74,11 @@ def run(dataset_id, name, arguments, clarification):
                         summary=f"{len(data['matches'])} recorded matches. Supported layers: " + ", ".join(data["layers"]),
                         metrics={"matches": len(data["matches"]), "available_layers": list(data["layers"])})
     if name == "compare_heatmaps":
-        req = heatmaps.Compare.model_validate({"dataset_id": dataset_id, **arguments})
+        params = {**arguments, "dataset_id": dataset_id}
+        for side in ("first", "second"):
+            if isinstance(params.get(side), dict):
+                params[side] = scoped(dataset_id, params[side], clarification)
+        req = heatmaps.Compare.model_validate(params)
         return heatmaps.execute(req, "compare")
     params = scoped(dataset_id, arguments, clarification)
     if name == "generate_player_heatmap" and not params.get("player_id"):

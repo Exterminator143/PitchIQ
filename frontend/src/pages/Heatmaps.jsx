@@ -17,7 +17,7 @@ export default function Heatmaps({ dataset, datasets, choose }) {
   const catalog = useResource(query)
   const matches = catalog.data?.matches ?? []
   const [scope, setScope] = useState({})
-  const [filters, setFilters] = useState({ bin_size: 10, smoothing: 0, normalization: 'count', start_minute: 0, end_minute: 180 })
+  const [filters, setFilters] = useState({ bin_size: 10, smoothing: 4, render_mode: 'smooth', opacity: .95, palette: 'inferno', orientation: 'horizontal', normalization: 'count', start_minute: 0, end_minute: 180 })
   const [state, setState] = useState({})
   const [dashboardMessage, setDashboardMessage] = useState('')
   const competitions = unique(matches.map(match => match.competition))
@@ -36,7 +36,7 @@ export default function Heatmaps({ dataset, datasets, choose }) {
   const compare = filters.compare || ''
   const firstHalf = compare === 'halves' ? 'first' : filters.half || 'all'
   const per90 = detail.data?.per90 && filters.player_id && scope.matchId !== '' &&
-    firstHalf === 'all' && filters.start_minute === 0 && filters.end_minute === 180 && !compare
+    firstHalf === 'all' && filters.start_minute === 0 && filters.end_minute === 180 && !compare && !filters.include_shootouts
   const normalization = filters.normalization === 'per90' && !per90 ? 'count' : filters.normalization
   const eventTypes = ['shots', 'xg'].includes(layer) ? ['Shot'] : detail.data?.event_types ?? []
 
@@ -47,7 +47,7 @@ export default function Heatmaps({ dataset, datasets, choose }) {
 
   function changeScope(next) {
     setScope(next)
-    setFilters(current => ({ ...current, team: '', teamB: '', player_id: '', playerB: '', event_type: '', half: 'all', compare: '' }))
+    setFilters(current => ({ ...current, team: '', teamB: '', player_id: '', playerB: '', event_type: '', half: 'all', compare: '', include_shootouts: false }))
     setState({})
   }
 
@@ -57,7 +57,9 @@ export default function Heatmaps({ dataset, datasets, choose }) {
     const first = { match_id: matchId, competition, season, layer, team: filters.team || null,
       player_id: filters.player_id || null, event_type: eventTypes.includes(filters.event_type) ? filters.event_type : null,
       half: firstHalf, bin_size: filters.bin_size, smoothing: filters.smoothing, normalization,
-      start_minute: filters.start_minute, end_minute: filters.end_minute }
+      start_minute: filters.start_minute, end_minute: filters.end_minute,
+      render_mode: filters.render_mode, opacity: filters.opacity, palette: filters.palette,
+      orientation: filters.orientation, include_shootouts: firstHalf === 'all' && Boolean(filters.include_shootouts) }
     const body = compare ? { dataset_id: dataset.id, first, second: compare === 'halves'
       ? { ...first, half: 'second' } : { ...first, team: filters.teamB || null, player_id: filters.playerB || null } }
       : { dataset_id: dataset.id, ...first }
@@ -94,7 +96,7 @@ export default function Heatmaps({ dataset, datasets, choose }) {
       <label>Season<select value={season} onChange={event => changeScope({ competition, season: event.target.value })}>
         {seasons.map(value => <option key={value}>{value}</option>)}</select></label>
       <label>Match<select value={matchId} onChange={event => changeScope({ competition, season, matchId: event.target.value })}>
-        {fixtures.map((item, index) => <option key={item.match_id} value={item.match_id}>{item.home_team ? item.home_team + ' vs ' + item.away_team : 'Match ' + (index + 1)}</option>)}</select></label>
+        {fixtures.map((item, index) => <option key={item.match_id} value={item.match_id}>{item.title || 'Match ' + (index + 1)}</option>)}</select></label>
       <label>Heatmap type<select value={layer} onChange={event => change('layer', event.target.value, 'event_type')}>
         {Object.entries(layers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {subjects('team', 'player_id')}
@@ -105,18 +107,33 @@ export default function Heatmaps({ dataset, datasets, choose }) {
         <option value="">Single heatmap</option><option value="subjects" disabled={layer === 'average_positions'}>Player or team comparison</option>
         <option value="halves" disabled={layer === 'average_positions' || !detail.data?.halves}>First half vs second half</option></select></label>
       {compare === 'subjects' && subjects('teamB', 'playerB', ' B')}
-      {compare !== 'halves' && <label>Period<select disabled={!detail.data?.halves} value={firstHalf} onChange={event => change('half', event.target.value)}>
-        <option value="all">Full match</option><option value="first">First half</option><option value="second">Second half</option></select></label>}
+      {compare !== 'halves' && <label>Period<select disabled={!detail.data?.periods?.length} value={firstHalf} onChange={event => change('half', event.target.value)}>
+        <option value="all">Full match</option><option value="first" disabled={!detail.data?.periods?.includes(1)}>First half</option>
+        <option value="second" disabled={!detail.data?.periods?.includes(2)}>Second half</option>
+        <option value="extra" disabled={!detail.data?.periods?.some(period => period === 3 || period === 4)}>Extra time</option></select></label>}
+      <label className="heatmap-checkbox"><input type="checkbox" checked={firstHalf === 'all' && Boolean(filters.include_shootouts)}
+        disabled={firstHalf !== 'all' || !detail.data?.periods?.includes(5)}
+        onChange={event => change('include_shootouts', event.target.checked)}/> Include penalty shootout</label>
       <label>From minute {filters.start_minute}<input type="range" min="0" max={filters.end_minute} value={filters.start_minute}
         onChange={event => change('start_minute', Number(event.target.value))}/></label>
       <label>Through minute {filters.end_minute}<input type="range" min={filters.start_minute} max="180" value={filters.end_minute}
         onChange={event => change('end_minute', Number(event.target.value))}/></label>
-      <label>Bin size<select value={filters.bin_size} disabled={layer === 'average_positions'} onChange={event => change('bin_size', Number(event.target.value))}>
-        {[5, 10, 20].map(size => <option key={size} value={size}>{size} pitch units</option>)}</select></label>
-      <label>Gaussian smoothing {filters.smoothing}<input type="range" min="0" max="2" step=".25"
-        disabled={layer === 'average_positions'} value={filters.smoothing} onChange={event => change('smoothing', Number(event.target.value))}/></label>
+      <label>Visualization mode<select value={filters.render_mode} disabled={layer === 'average_positions'} onChange={event => change('render_mode', event.target.value)}>
+        <option value="smooth">Smooth Density</option><option value="contours">Contours</option><option value="grid">Grid</option></select></label>
+      <label>Orientation<select value={filters.orientation} onChange={event => change('orientation', event.target.value)}>
+        <option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label>
+      <label>Colour palette<select value={filters.palette} disabled={layer === 'average_positions'} onChange={event => change('palette', event.target.value)}>
+        <option value="inferno">Inferno</option><option value="turbo">Turbo (blue to red)</option></select></label>
+      <label>Heatmap opacity {Math.round(filters.opacity * 100)}%<input type="range" min=".1" max="1" step=".05"
+        disabled={layer === 'average_positions'} value={filters.opacity} onChange={event => change('opacity', Number(event.target.value))}/></label>
+      {filters.render_mode === 'grid' && <label>Grid bin size<select value={filters.bin_size}
+        disabled={layer === 'average_positions'} onChange={event => change('bin_size', Number(event.target.value))}>
+        {[5, 10, 20].map(size => <option key={size} value={size}>{size} pitch units</option>)}</select></label>}
+      <label>Gaussian smoothing {filters.smoothing}<input type="range" min="0" max="12" step=".5"
+        disabled={layer === 'average_positions' || filters.render_mode === 'grid'} value={filters.smoothing}
+        onChange={event => change('smoothing', Number(event.target.value))}/></label>
       <label>Normalization<select value={normalization} disabled={layer === 'average_positions'} onChange={event => change('normalization', event.target.value)}>
-        <option value="count">Raw recorded weight</option><option value="density">Normalized density</option><option value="percent">Percentage distribution</option>
+        <option value="count">Count / recorded weight</option><option value="density">Normalized density</option><option value="percent">Percentage distribution</option>
         <option value="per90" disabled={!per90}>Per 90 (verified playing minutes)</option></select></label>
       <button className="primary swap" disabled={!layer || detail.loading || state.pending || (compare && layer === 'average_positions')}>
         {compare ? 'Compare heatmaps' : 'Generate heatmap'}</button>

@@ -293,8 +293,33 @@ tr.highlight { background: var(--amber); }
 .visualization-gallery { margin: 16px 0; }
 .visualization-gallery > h2 { margin-bottom: 9px; }
 .visualization-card { background: #102c22; color: #edf8ef; }
-.visualization-card:fullscreen, .visualization-expanded { padding: 22px; overflow: auto; background: #102c22; }
-.visualization-expanded { position: fixed; inset: 10px; z-index: 10; }
 .visualization-card .football-pitch { background: repeating-linear-gradient(90deg,#193b2a 0% 8.33%,#234e37 8.33% 16.66%); }
 .visualization-card .muted { color: #bdd5c8; }
 .visualization-card .options { align-items: center; }
+
+.visualization-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.visualization-card { min-width: 0; padding: clamp(12px, 2vw, 22px); border: 1px solid #284339; box-shadow: none; }
+.visualization-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
+.visualization-toolbar .options { display: contents; }
+.visualization-toolbar .secondary { padding: 6px 10px; }
+.visualization-card.visualization-expanded { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; z-index: 100; border-radius: 0; }
+.visualization-expanded .rendered-heatmap { max-width: min(100%, 120vh); margin-inline: auto; }
+.visualization-expanded .rendered-heatmap.heatmap-vertical { max-width: min(100%, 52vh); }
+.rendered-heatmap.heatmap-vertical { max-width: 540px; margin-inline: auto; }
+.heatmap-image { position: relative; border-radius: 8px; overflow: hidden; background: #0d171c; }
+.heatmap-image img { display: block; width: 100%; height: auto; }
+.heatmap-zones { position: absolute; inset: 0 0 auto; width: 100%; }
+.heatmap-zones rect { fill: transparent; cursor: crosshair; }
+.heatmap-zones rect:is(:hover, :focus-visible) { fill: #fff2; stroke: white; stroke-width: .35; outline: none; }
+.heatmap-zone-status { min-height: 1.5em; margin-block: 10px; }
+.heatmap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-block: 12px; }
+.heatmap-stats dt { color: #bdd5c8; font-size: .86em; }
+.heatmap-stats dd { margin: 4px 0 0; font-weight: 700; }
+.filters .heatmap-checkbox { display: flex; align-items: center; flex-direction: row; gap: 8px; }
+.filters .heatmap-checkbox input { width: auto; }
+@media (min-width: 1220px) {
+  .visualization-comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .visualization-difference { grid-column: 1 / -1; }
+}
+
+.visualization-card .muted a { color: #9ef0c2; }

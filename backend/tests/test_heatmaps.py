@@ -88,3 +88,34 @@ b,fixture,Home,League,2024,Shot,5,90,40,120,40,0.2,Saved
     assert report.status_code == 201, report.text
     document = client.get("/api/reports/" + report.json()["report_id"] + "/download")
     assert document.content.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("mode", ["smooth", "contours", "grid"])
+def test_render_modes_preserve_raw_zone_counts(client, directory, mode):
+    raw = b"""event_id,match_id,team,competition,season,event_type,minute,period,x,y
+a,final,Argentina,World Cup,2022,Pass,3,1,0,0
+b,final,France,World Cup,2022,Pass,52,2,120,80
+c,final,Argentina,World Cup,2022,Pass,108,4,81,41
+d,final,France,World Cup,2022,Shot,120,5,108,40
+"""
+    response = client.post("/api/datasets/upload/football-data", data={"kind": "spatial_events"},
+                           files={"file": ("events.csv", raw, "text/csv")})
+    assert response.status_code == 201, response.text
+    scope = {"dataset_id": response.json()["id"], "match_id": "final", "render_mode": mode,
+             "orientation": "vertical", "smoothing": 8}
+    response = client.post(ROOT + "/generate", json=scope)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    item, = result["visualizations"]
+    assert item["match"] == "Argentina vs France"
+    assert item["event_count"] == 3
+    assert item["orientation"] == "vertical"
+    assert sum(cell["value"] for cell in item["rows"]) == pytest.approx(3)
+    assert [(zone["zone"], zone["events"]) for zone in item["zones"][:3]] == [
+        ("Defensive third", 1), ("Middle third", 0), ("Attacking third", 2)]
+    assert b"<svg" in base64.b64decode(item["svg"].split(",", 1)[1])
+    if mode == "smooth":
+        extra = client.post(ROOT + "/zones", json={**scope, "half": "extra"})
+        assert extra.json()["metrics"]["event_count"] == 1
+        shootout = client.post(ROOT + "/zones", json={**scope, "include_shootouts": True})
+        assert shootout.json()["metrics"]["event_count"] == 4

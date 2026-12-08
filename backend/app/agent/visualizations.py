@@ -58,12 +58,16 @@ def registry(schema):
 
 def catalog(con, info):
     if "event_matches" in info["tables"]:
-        sql = """SELECT match_id, match_date, competition, season, home_team, away_team FROM event_matches
+        sql = """SELECT match_id, match_date, competition, season, home_team, away_team,
+                 concat_ws(' vs ', home_team, away_team) AS title FROM event_matches
                  ORDER BY match_date, match_id LIMIT 50"""
     else:
-        table = "shots" if "shots" in info["tables"] else "events"
-        sql = f"SELECT DISTINCT match_id, competition, season FROM {table} ORDER BY match_id LIMIT 50"
+        table = "events" if "events" in info["tables"] else "shots"
+        sql = f"""SELECT match_id, competition, season,
+                   CASE WHEN count(DISTINCT team) = 2 THEN string_agg(DISTINCT team, ' vs ' ORDER BY team) END AS title
+                   FROM {table} GROUP BY match_id, competition, season ORDER BY match_id LIMIT 50"""
     return sql, records(con, sql)
+
 
 def planner_context(dataset_id, schema, question):
     if not registry(schema):

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Maximize2 } from 'lucide-react'
 import FootballPitch from './FootballPitch'
@@ -39,6 +39,45 @@ function DensityMap({ item }) {
   </>
 }
 
+function RenderedPitch({ item }) {
+  const [zone, setZone] = useState(null)
+  const vertical = item.orientation === 'vertical'
+  const zones = item.zones?.slice(8) ?? []
+  const attacking = item.zones?.find(row => row.zone === 'Attacking third')
+  const top = zones.reduce((best, row) => !best || row.events > best.events ? row : best, null)
+  return <div className={'rendered-heatmap' + (vertical ? ' heatmap-vertical' : '')}>
+    <div className="heatmap-image">
+      <img src={item.png} alt={item.title + ' on a football pitch with a numerical density legend'}/>
+      {zones.length > 0 && <svg aria-label="Event counts by pitch zone" className="heatmap-zones"
+        viewBox={vertical ? '0 0 80 120' : '0 0 120 80'} style={{ height: item.pitch_height_fraction * 100 + '%' }}>
+        {zones.map((row, index) => {
+          const x = Math.floor(index / 3) * 40
+          const y = index % 3 * 80 / 3
+          const description = row.zone + ', ' + row.events + ' recorded events'
+          return <rect key={row.zone} tabIndex={0} aria-label={description}
+            x={vertical ? 80 - y - 80 / 3 : x} y={vertical ? 80 - x : y}
+            width={vertical ? 80 / 3 : 40} height={vertical ? 40 : 80 / 3}
+            onPointerEnter={() => setZone(row)} onPointerLeave={() => setZone(null)}
+            onFocus={() => setZone(row)} onBlur={() => setZone(null)} onClick={() => setZone(row)}>
+            <title>{description}</title>
+          </rect>
+        })}
+      </svg>}
+    </div>
+    {item.difference && <p className="muted">Blue marks higher activity in B. Red marks higher activity in A.</p>}
+    {zones.length > 0 && <>
+      <p className="heatmap-zone-status" role="status">{zone
+        ? zone.zone + ' | ' + zone.events + ' events (' + zone.percent + '%)'
+        : 'Hover over or focus a pitch zone to see its event count.'}</p>
+      <dl className="heatmap-stats">
+        <div><dt>Recorded events</dt><dd>{item.event_count.toLocaleString()}</dd></div>
+        <div><dt>Most active zone</dt><dd>{top.zone} ({top.events})</dd></div>
+        <div><dt>Attacking third</dt><dd>{attacking?.percent ?? 0}% ({attacking?.events ?? 0})</dd></div>
+      </dl>
+    </>}
+  </div>
+}
+
 function PitchMap({ item }) {
   const max = Math.max(1, ...item.rows.map(row => row.actions || 0))
   return <FootballPitch title={item.title}>
@@ -66,41 +105,46 @@ function PitchMap({ item }) {
 }
 
 function VisualizationCard({ item, dataset, actions, answer }) {
-  const element = useRef(null)
   const [expanded, setExpanded] = useState(false)
-  async function fullscreen() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else if (element.current?.requestFullscreen) await element.current.requestFullscreen()
-      else setExpanded(value => !value)
-    } catch {
-      setExpanded(value => !value)
+  useEffect(() => {
+    if (!expanded) return
+    function dismiss(event) {
+      if (event.key === 'Escape') setExpanded(false)
     }
-  }
+    document.addEventListener('keydown', dismiss)
+    return () => document.removeEventListener('keydown', dismiss)
+  }, [expanded])
   const columns = [...new Set(item.rows.flatMap(row => Object.keys(row)))]
   const result = { rows: item.rows, columns, visualizations: [item], summary: item.method,
     data_source: { id: dataset, name: item.source }, analysis_type: 'visualization' }
-  return <article className={'panel section-panel visualization-card' + (expanded ? ' visualization-expanded' : '')} ref={element}>
-    <div className="section-top"><h3>{item.title}</h3>
-      <button type="button" className="secondary" onClick={fullscreen}><Maximize2 size={15}/>{expanded ? 'Close expanded view' : 'Fullscreen'}</button></div>
-    <p className="muted">{[item.scope?.competition, item.scope?.season, item.match].filter(Boolean).join(' · ')}</p>
+  return <article className={'panel section-panel visualization-card' + (item.difference ? ' visualization-difference' : '') + (expanded ? ' visualization-expanded' : '')}>
+    <div className="section-top"><h3>{item.title}</h3></div>
+    <p className="muted">{[item.scope?.subject_team && item.scope?.opponent &&
+      item.scope.subject_team + ' against ' + item.scope.opponent, item.scope?.competition,
+      item.scope?.season, item.match].filter(Boolean).join(' | ')}</p>
+    <div className="visualization-toolbar">
+      <button type="button" className="secondary" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}><Maximize2 size={15}/>{expanded ? 'Exit fullscreen' : 'Fullscreen'}</button>
+      {item.png?.startsWith('data:image/png;base64,') &&
+        <a className="secondary" download="pitchiq-visualization.png" href={item.png}><Download size={15}/> PNG</a>}
+      {item.svg?.startsWith('data:image/svg+xml;base64,') &&
+        <a className="secondary" download="pitchiq-visualization.svg" href={item.svg}><Download size={15}/> SVG</a>}
+      {actions && <ResultActions title={item.title} result={result} dataset={dataset}/>}
+    </div>
     {item.kind === 'chart' && item.chart ? <ResultChart spec={item.chart} rows={item.rows}/>
       : item.kind === 'table' ? <Table columns={columns} rows={item.rows} caption={item.title}/>
       : !item.rows.length ? <p role="status">No recorded events match this map.</p>
+      : item.pitch_height_fraction && item.png ? <RenderedPitch item={item}/>
       : item.kind === 'density' ? <DensityMap item={item}/>
       : <PitchMap item={item}/>}
-    <p className="muted">{item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer">{item.source}</a> : item.source} · {item.event_count == null ? `${item.rows.length} returned observations` : `${item.event_count} recorded events`}</p>
-    <p>{item.method}</p>
+    <p className="muted">{item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer">{item.source}</a> : item.source}</p>
+    {item.method && <details><summary>Visualization methodology</summary><p>{item.method}</p></details>}
     {answer && <details><summary>AI interpretation</summary><p>{answer}</p></details>}
     {actions && <div className="options">
-      {typeof item.png === 'string' && item.png.startsWith('data:image/png;base64,') &&
-        <a className="secondary" download="pitchiq-visualization.png" href={item.png}><Download size={15}/> Download PNG</a>}
       <Link className="secondary" to="/" state={{ dataset, analysisContext: item.context,
         question: `Explain the observations and limitations in this ${item.title} visualization.` }}>Ask AI about this visualization</Link>
       {item.context?.name === 'generate_scouting_report' && item.rows[0]?.player_id && item.scope?.match_id &&
         <Link className="secondary" to="/reports" state={{ analysis: { kind: 'event_scout', dataset_id: dataset,
           match_id: String(item.scope.match_id), player_id: String(item.rows[0].player_id) } }}>Create scouting PDF</Link>}
-      <ResultActions title={item.title} result={result} dataset={dataset}/>
     </div>}
   </article>
 }
@@ -109,7 +153,7 @@ export default function VisualizationGallery({ result, actions = true }) {
   if (!result.visualizations?.length) return null
   return <section className="visualization-gallery" aria-label="Visualization gallery">
     <h2>Visualizations</h2>
-    <div className="grid-two">{result.visualizations.map((item, index) =>
+    <div className={result.visualizations.some(item => item.context?.name === 'compare_heatmaps') ? "visualization-layout visualization-comparison" : "visualization-layout"}>{result.visualizations.map((item, index) =>
       <VisualizationCard key={item.title + index} item={item} dataset={result.data_source?.id} actions={actions} answer={result.answer}/>)}</div>
   </section>
 }

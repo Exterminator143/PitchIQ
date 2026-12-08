@@ -40,9 +40,14 @@ class Settings(BaseModel):
     event_type: str | None = Field(default=None, max_length=90)
     start_minute: int = Field(default=0, ge=0, le=180)
     end_minute: int = Field(default=180, ge=0, le=180)
-    half: Literal["all", "first", "second"] = "all"
+    half: Literal["all", "first", "second", "extra"] = "all"
+    include_shootouts: bool = False
+    render_mode: Literal["smooth", "contours", "grid"] = "smooth"
+    palette: Literal["inferno", "turbo"] = "inferno"
+    orientation: Literal["horizontal", "vertical"] = "horizontal"
+    opacity: float = Field(default=0.95, ge=0.1, le=1, allow_inf_nan=False)
     bin_size: Literal[5, 10, 20] = 10
-    smoothing: float = Field(default=0, ge=0, le=2, allow_inf_nan=False)
+    smoothing: float = Field(default=4, ge=0, le=12, allow_inf_nan=False)
     normalization: Literal["count", "density", "percent", "per90"] = "count"
 
     @model_validator(mode="after")
@@ -64,9 +69,9 @@ class Compare(BaseModel):
 
     @model_validator(mode="after")
     def common_scale(self):
-        keys = ("layer", "bin_size", "smoothing", "normalization")
+        keys = ("layer", "bin_size", "smoothing", "normalization", "render_mode", "palette", "orientation", "opacity", "include_shootouts")
         if any(getattr(self.first, key) != getattr(self.second, key) for key in keys):
-            raise ValueError("Both maps must share a layer, bin size, smoothing, and normalization.")
+            raise ValueError("Both maps must share density, display and shootout settings.")
         if self.first.layer == "average_positions":
             raise ValueError("Choose a density layer to compare distributions.")
         return self
@@ -99,10 +104,10 @@ def options(dataset_id, match_id=None):
         player_fields = ", ".join(name if name in columns else f"NULL::VARCHAR AS {name}"
                                   for name in ("player_id", "player_name"))
         choices, event_types = [], []
-        halves = False
+        periods = []
         if match:
             if "period" in columns:
-                halves = query(f"SELECT count(*) AS n FROM {table} WHERE match_id=? AND period IN (1, 2)", [match_id])[0]["n"] > 0
+                periods = [r["period"] for r in query(f"SELECT DISTINCT period FROM {table} WHERE match_id=? AND period BETWEEN 1 AND 5", [match_id])]
             choices = query(f"""SELECT DISTINCT team, {player_fields} FROM {table}
                   WHERE match_id=? AND team IS NOT NULL ORDER BY team, player_name, player_id LIMIT 250""", [match_id])
             if table == "events":
@@ -114,7 +119,7 @@ def options(dataset_id, match_id=None):
         if "Touch" not in event_types:
             layers.pop("touches", None)
     return {"data_source": info, "matches": matches, "match": match, "selections": choices,
-            "event_types": event_types, "layers": layers, "sql_queries": evidence, "halves": halves, "columns": sorted(columns),
+            "event_types": event_types, "layers": layers, "sql_queries": evidence, "halves": any(p in (1, 2) for p in periods), "periods": sorted(periods), "columns": sorted(columns),
             "per90": bool(info.get("verified_playing_minutes") and "player_match_stats" in info["tables"])}
 
 
@@ -134,21 +139,23 @@ def sample(req):
     if table == "shots" and req.event_type not in (None, "Shot"):
         raise HTTPException(422, "Shot layers support only Shot events.")
     columns = set(scope["columns"]) if table == "shots" else {"period", "player_id", "player_name"}
-    if req.half != "all" and not scope["halves"]:
+    if req.half != "all" and not scope["periods"]:
         raise HTTPException(422, "Recorded halves are unavailable in this dataset.")
     identifier = "player_id" if "player_id" in columns else "NULL::VARCHAR"
     name = "player_name" if "player_name" in columns else "NULL::VARCHAR"
     period = "period" if "period" in columns else "NULL::INTEGER"
     type_filter = " AND event_type=?" if req.event_type and table != "shots" else ""
     weight = "xg" if req.layer == "xg" else "1.0"
-    half = {"first": 1, "second": 2}.get(req.half)
-    params = [req.match_id, req.team, req.team, req.player_id, req.player_id, req.start_minute, req.end_minute, half, half]
+    periods = {"first": [1], "second": [2], "extra": [3, 4]}.get(req.half, [])
+    params = [req.match_id, req.team, req.team, req.player_id, req.player_id, req.start_minute, req.end_minute,
+              req.include_shootouts, not periods, periods]
     if type_filter:
         params.append(req.event_type)
     sql = f"""SELECT {x} AS x, {y} AS y, {weight} AS weight, {identifier} AS player_id, {name} AS player_name
         FROM {table} WHERE match_id=? AND (? IS NULL OR lower(team)=lower(?))
         AND (? IS NULL OR {identifier}=?) AND minute BETWEEN ? AND ?
-        AND ({period} IS NULL OR {period} < 5) AND (? IS NULL OR {period}=?)
+        AND (? OR {period} IS NULL OR {period} < 5)
+        AND (? OR {period} IN (SELECT UNNEST(?::INTEGER[])))
         AND {x} BETWEEN 0 AND 120 AND {y} BETWEEN 0 AND 80
         AND {weight} BETWEEN 0 AND 1 AND ({condition}){type_filter} LIMIT {LIMIT + 1}"""
     evidence = [*scope["sql_queries"], {"sql": sql, "parameters": params}]
@@ -156,7 +163,7 @@ def sample(req):
     with open_readonly(dataset_path(req.dataset_id)) as con:
         points = records(con, sql, params)
         if req.normalization == "per90":
-            if not scope["per90"] or not req.player_id or (req.half, req.start_minute, req.end_minute) != ("all", 0, 180):
+            if not scope["per90"] or not req.player_id or req.include_shootouts or (req.half, req.start_minute, req.end_minute) != ("all", 0, 180):
                 raise HTTPException(422, "Per 90 requires verified playing minutes for one player's full match.")
             minute_sql = "SELECT minutes FROM player_match_stats WHERE match_id=? AND player_id=? AND minutes>0 LIMIT 2"
             minute_params = [req.match_id, req.player_id]
@@ -169,7 +176,13 @@ def sample(req):
         raise HTTPException(422, "Too many events. Narrow the time range or choose a player or team.")
     player = next((r["player_name"] for r in choices if req.player_id and r["player_name"]), None)
     qualifier = player or req.team or "Both teams"
-    match_name = " vs ".join(filter(None, (match.get("home_team"), match.get("away_team")))) or req.match_id
+    recorded_teams = sorted({r["team"] for r in scope["selections"]})
+    match_name = match.get("title")
+    match_name = match_name or (" vs ".join(recorded_teams) if len(recorded_teams) == 2 else "Recorded match")
+    subject_teams = sorted({r["team"] for r in choices})
+    if len(subject_teams) == 1:
+        match = {**match, "subject_team": subject_teams[0],
+                 "opponent": next((team for team in recorded_teams if team != subject_teams[0]), None)}
     return scope["data_source"], match, match_name, qualifier, points, evidence, minutes
 
 
@@ -199,13 +212,13 @@ def zones(points):
 def grid(points, req, minutes):
     import numpy as np
     from scipy.ndimage import gaussian_filter
-    size = req.bin_size
+    size = req.bin_size if req.render_mode == "grid" else 1
     counts = np.zeros((80 // size, 120 // size))
     for point in points:
         row = min(int(point["y"] // size), counts.shape[0] - 1)
         column = min(int(point["x"] // size), counts.shape[1] - 1)
         counts[row, column] += point["weight"]
-    if req.smoothing:
+    if req.smoothing and req.render_mode != "grid":
         counts = gaussian_filter(counts, req.smoothing, mode="reflect")
     total = counts.sum()
     if req.normalization in {"density", "percent"} and total > 0:
@@ -230,28 +243,42 @@ def artifact(req, data, matrix=None, scale=None, difference=False):
     else:
         matrix = grid(points, req, minutes) if matrix is None else matrix
         scale = float(abs(matrix).max()) if scale is None else scale
+        cells = matrix
+        if req.render_mode != "grid":
+            cells = matrix.reshape(80 // size, size, 120 // size, size).sum(axis=(1, 3))
+            if req.normalization == "density":
+                cells = cells / size**2
         rows = [{"x": x * size, "y": y * size, "value": round(float(value), 8)}
-                for y, values in enumerate(matrix) for x, value in enumerate(values)]
+                for y, values in enumerate(cells) for x, value in enumerate(values)]
     units = {"count": "Recorded xG" if req.layer == "xg" else "Events", "percent": "% of recorded weight",
              "density": "Share per square pitch unit", "per90": "Recorded weight per 90"}[req.normalization]
     title = "Difference (A minus B)" if difference else f"{LAYERS[req.layer][-1]} · {qualifier}"
     if req.half != "all" and not difference:
-        title += f" · {req.half.title()} half"
-    method = "Source pitch 120 × 80; each team attacks toward x=120. Locations represent recorded actions."
-    method += (" Markers show each player's mean recorded action origin." if kind == "points"
-               else f" {size}-unit bins; Gaussian sigma {req.smoothing:g} bins; {units.lower()}.")
+        title += " · " + ("Extra time" if req.half == "extra" else f"{req.half.title()} half")
+    method = "Uses original StatsBomb coordinates on a 120 x 80 pitch. Each team attacks toward x=120."
+    if kind == "points":
+        method += " Points show each player's mean recorded action origin."
+    elif req.render_mode == "grid":
+        method += f" Grid uses {size}-unit bins without smoothing."
+    else:
+        method += f" Displays a 120 x 80 density grid with Gaussian sigma {req.smoothing:g} pitch units."
+    method += " Zone counts use original events. Penalty shootouts are " + ("included when in scope." if req.include_shootouts else "excluded.")
+    cell_size = size if req.render_mode == "grid" else 1
+    legend_units = units if req.normalization == "density" else f"{units} per {cell_size} x {cell_size} pitch cell"
     name = "generate_player_heatmap" if req.player_id else "generate_team_heatmap"
     item = {"kind": kind, "title": title, "rows": rows if points or difference else [], "method": method,
             "source": info["source"], "source_url": info.get("source_url"), "match": match_name, "scope": match,
             "chart": None, "bin_size": size, "scale": scale, "units": units, "difference": difference,
             "event_count": None if difference else len(points), "zones": [] if difference else zones(points),
+            "legend_units": legend_units, "orientation": req.orientation, "render_mode": req.render_mode,
+            "palette": req.palette, "opacity": req.opacity,
             "context": {"name": name, "arguments": req.model_dump(exclude={"dataset_id"})}}
     if points or difference:
-        item["png"] = render(item, matrix, RENDER_LOCK)
+        item.update(render(item, matrix, RENDER_LOCK))
     return item
 
 
-@lru_cache(maxsize=10)
+@lru_cache(maxsize=6)
 def compute(dataset_id, version, payload, mode):
     start = perf_counter()
     limitation = "Event data represents discrete actions and cannot measure continuous movement or pitch control."
@@ -271,9 +298,17 @@ def compute(dataset_id, version, payload, mode):
                  "percentage_point_difference": round(x["percent"] - y["percent"], 2)
                  if x["percent"] is not None and y["percent"] is not None else None}
                 for x, y in zip(items[0]["zones"], items[1]["zones"])]
+        summary = f"A recorded {len(da[4])} events and B recorded {len(db[4])} events."
+        if da[4] and db[4]:
+            gap = max(rows[8:], key=lambda row: abs(row["percentage_point_difference"]))
+            difference = gap["percentage_point_difference"]
+            if difference:
+                higher = da[3] if difference > 0 else db[3]
+                summary += (f" The largest zone difference was {gap['zone']}, where {higher} had "
+                            f"a {abs(difference):g} percentage-point higher share of recorded activity.")
         return envelope(start, mode, "Heatmap comparison", da[0], None, rows, da[5] + db[5],
                         "A and B share a scale and orientation. The difference scale is centered at zero.",
-                        summary=f"A recorded {len(da[4])} events; B recorded {len(db[4])} events.",
+                        summary=summary,
                         filters=req.model_dump(), metrics={"event_count_a": len(da[4]), "event_count_b": len(db[4])},
                         visualizations=items, limitations=[limitation])
     req = Heatmap.model_validate_json(payload)
