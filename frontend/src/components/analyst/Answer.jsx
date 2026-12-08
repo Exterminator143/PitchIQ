@@ -6,7 +6,7 @@ import ResultChart from '../charts/ResultChart'
 import { Table } from '../common/UI'
 import { ResultActions } from './Evidence'
 
-export default function Answer({ result, clarify, pending, question }) {
+export default function Answer({ result, clarify, pending, question, switchDataset }) {
   const [copy, setCopy] = useState('')
   const [clarification, setClarification] = useState('')
   if (!result) return null
@@ -21,6 +21,11 @@ export default function Answer({ result, clarify, pending, question }) {
   return <article className={'answer panel ' + (result.status === 'error' ? 'answer-error' : '')}>
     <div className="answer-label"><Sparkles size={16}/> PitchIQ Analyst</div>
     <p className="answer-text">{result.answer}</p>
+    {result.recommended_dataset && switchDataset && <div className="options">
+      <button className="secondary" disabled={pending} onClick={() => switchDataset(result.recommended_dataset.id)}>
+        Use {result.recommended_dataset.name}
+      </button>
+    </div>}
     {result.status === 'clarification' && result.clarification_options.length > 0 &&
       <div className="options">{result.clarification_options.map(option => <button className="secondary" disabled={pending} key={option} onClick={() => clarify(option)}>{option}</button>)}</div>}
     {result.status === 'clarification' && !result.clarification_options.length && <form className="options" onSubmit={event => {

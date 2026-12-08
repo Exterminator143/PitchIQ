@@ -10,18 +10,26 @@ export default function TeamAnalytics({ dataset, overview }) {
   const [selectedSeason, setSeason] = useState('')
   const [selectedTeam, setTeam] = useState('')
   const [trend, setTrend] = useState('cumulative_points')
-  const season = selectedSeason || overview.data?.seasons[0]
-  const standings = useResource(dataset?.football ? scoped('/analytics/standings', dataset.id, season) : null)
+  const [chosenCompetition, setCompetition] = useState('')
+  const competitions = overview.data?.competitions || []
+  const competition = competitions.length > 1 ? chosenCompetition || competitions[0] : undefined
+  const seasons = competition ? (overview.data?.competition_seasons || [])
+    .filter(pair => pair.competition === competition).map(pair => pair.season) : overview.data?.seasons || []
+  const season = selectedSeason || seasons[0]
+  const standings = useResource(dataset?.football ? scoped('/analytics/standings', dataset.id, season, competition) : null)
   const rows = standings.data?.rows ?? []
   const team = selectedTeam || rows[0]?.team
-  const summary = useResource(team ? scoped('/analytics/team/' + encodeURIComponent(team), dataset.id, season) : null)
+  const summary = useResource(team ? scoped('/analytics/team/' + encodeURIComponent(team), dataset.id, season, competition) : null)
   const stats = summary.data?.stats
   return <>
     <header className="page-heading"><h1>Team Stats<span>.</span></h1><p>League standings, team form and season performance.</p></header>
     {!dataset?.football ? <Notice>Choose a football dataset in the <Link to="/data">Data Hub</Link> to view standings and team form.</Notice> :
       <>
-        <div className="panel filters"><label>Season<select aria-label="Season" value={season || ''} onChange={event => { setSeason(event.target.value); setTeam('') }}>
-          {(overview.data?.seasons ?? []).map(item => <option key={item}>{item}</option>)}
+        <div className="panel filters">{competitions.length > 1 && <label>Competition<select value={competition} onChange={event => {
+          setCompetition(event.target.value); setSeason(''); setTeam('')
+        }}>{competitions.map(item => <option key={item}>{item}</option>)}</select></label>}
+        <label>Season<select aria-label="Season" value={season || ''} onChange={event => { setSeason(event.target.value); setTeam('') }}>
+          {seasons.map(item => <option key={item}>{item}</option>)}
         </select></label>
         <label>Team<select aria-label="Team" value={team || ''} onChange={event => setTeam(event.target.value)} disabled={!rows.length}>
           {[...rows].sort((a, b) => a.team.localeCompare(b.team)).map(row => <option key={row.team}>{row.team}</option>)}

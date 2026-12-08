@@ -1,11 +1,13 @@
+import base64
 import logging
 import os
 from contextlib import asynccontextmanager
+from hmac import compare_digest
 
 import duckdb
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.agent.gemini_client import configured
 from app.config import MAX_UPLOAD, ORIGIN
@@ -48,7 +50,9 @@ class RequestLimit:
 
 @asynccontextmanager
 async def lifespan(app):
-    if not app.state.uploads_only and os.getenv("PITCHIQ_INITIALIZE_DATASETS") == "1":
+    if app.state.private_seed_mode:
+        initialization.start(private_only=True)
+    elif not app.state.uploads_only and os.getenv("PITCHIQ_INITIALIZE_DATASETS") == "1":
         initialization.start()
     try:
         yield
@@ -57,13 +61,32 @@ async def lifespan(app):
 
 
 app = FastAPI(title="PitchIQ", debug=False, lifespan=lifespan)
-app.state.uploads_only = False
+app.state.private_seed_mode = os.getenv("PITCHIQ_DEFAULT_DATASETS") == "private-five"
+app.state.uploads_only = not app.state.private_seed_mode and os.getenv("PITCHIQ_UPLOADS_ONLY") == "1"
 app.add_middleware(RequestLimit)
 app.add_middleware(AnalyticsRateLimit)
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET", "POST"],
                    allow_headers=["Content-Type"], expose_headers=["Retry-After"])
 for module in (datasets, analytics, analyst, intelligence, match_lab, reports, scouting, tactics, heatmaps, capabilities, approvals):
     app.include_router(module.router)
+
+@app.middleware("http")
+async def protect_private_seed_catalog(request: Request, call_next):
+    if not app.state.private_seed_mode or request.url.path == "/api/health":
+        return await call_next(request)
+    password = os.getenv("PITCHIQ_DEMO_PASSWORD")
+    if not password:
+        return Response("Private dataset mode requires a demo password.", status_code=503)
+    try:
+        scheme, token = request.headers.get("Authorization", "").split(" ", 1)
+        supplied = base64.b64decode(token, validate=True)
+        if scheme.lower() == "basic" and compare_digest(supplied, ("demo:" + password).encode()):
+            return await call_next(request)
+    except ValueError:
+        pass
+    return Response("Demo credentials required.", status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="PitchIQ Demo"'})
+
 
 @app.get("/api/health")
 def health():

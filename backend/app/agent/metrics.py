@@ -71,6 +71,6 @@ AGGREGATES = ",\n".join(
 )
 
 RANKED = """SELECT *, ROW_NUMBER() OVER (
-    PARTITION BY season, team ORDER BY match_date DESC, match_id DESC
+    PARTITION BY competition, season, team ORDER BY match_date DESC, match_id DESC
 ) AS recent_rank FROM team_matches"""
 

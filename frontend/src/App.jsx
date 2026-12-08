@@ -75,7 +75,7 @@ export default function App() {
   return <Shell datasets={datasets} selected={selected} choose={choose} health={health} loadingDatasets={loadState.pending}>
     {loadState.error && <Notice error>Could not load datasets. {loadState.error}</Notice>}
     {loadState.pending ? <Loading>Loading datasets…</Loading> : <Routes>
-      <Route path="/" element={<Analyst key={selected} dataset={dataset} health={health.data} overview={overview} history={history} setHistory={setHistory}/>}/>
+      <Route path="/" element={<Analyst key={selected} dataset={dataset} health={health.data} overview={overview} history={history} setHistory={setHistory} chooseDataset={choose}/>}/>
       <Route path="/teams" element={<TeamAnalytics key={selected} dataset={dataset} overview={overview}/>}/>
       <Route path="/compare" element={<ComparisonLab key={selected} dataset={dataset} overview={overview}/>}/>
       <Route path="/data" element={<DataHub initialization={initialization} dataset={dataset} datasets={datasets} choose={choose} overview={overview} uploaded={uploaded}/>}/>

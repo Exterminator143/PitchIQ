@@ -11,3 +11,6 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 pitchiq-seed-*.txt
+
+pitchiq-five-seed-*.txt
+PitchIQ_5_Default_Datasets.zip

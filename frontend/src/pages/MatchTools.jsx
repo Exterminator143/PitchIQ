@@ -9,7 +9,12 @@ import { format, label, Loading, Notice } from '../components/common/UI'
 export default function MatchTools({ mode, dataset, overview }) {
   const scenario = mode === 'scenario'
   const [chosenSeason, setSeason] = useState('')
-  const season = chosenSeason || overview.data?.seasons[0]
+  const [chosenCompetition, setCompetition] = useState('')
+  const competitions = overview.data?.competitions || []
+  const competition = competitions.length > 1 ? chosenCompetition || competitions[0] : undefined
+  const seasons = competition ? (overview.data?.competition_seasons || [])
+    .filter(pair => pair.competition === competition).map(pair => pair.season) : overview.data?.seasons || []
+  const season = chosenSeason || seasons[0]
   const [homeTeam, setHomeTeam] = useState('')
   const [awayTeam, setAwayTeam] = useState('')
   const [trainingEnd, setTrainingEnd] = useState('')
@@ -19,7 +24,7 @@ export default function MatchTools({ mode, dataset, overview }) {
   const [awayGoals, setAwayGoals] = useState('')
   const [changes, setChanges] = useState([])
   const [state, setState] = useState({})
-  const resource = useResource(dataset?.football && season ? scoped(scenario ? '/scenarios/fixtures' : '/analytics/teams', dataset.id, season) : null)
+  const resource = useResource(dataset?.football && season ? scoped(scenario ? '/scenarios/fixtures' : '/analytics/teams', dataset.id, season, competition) : null)
   const fixtures = resource.data?.fixtures || []
   const teams = resource.data?.teams || []
   const home = homeTeam || teams[0] || ''
@@ -42,7 +47,7 @@ export default function MatchTools({ mode, dataset, overview }) {
     setState({})
   }
   async function run(backtest = false) {
-    const scope = { dataset_id: dataset.id, season }
+    const scope = { dataset_id: dataset.id, season, competition }
     const request = scenario ? { path: '/scenarios/simulate', body: { ...scope, changes } }
       : backtest ? { path: '/predictions/backtest', body: { ...scope, recent_weight: recentWeight } }
       : { path: '/predictions/match', body: { ...scope, home_team: home, away_team: away,
@@ -60,9 +65,12 @@ export default function MatchTools({ mode, dataset, overview }) {
     <header className="page-heading"><h1>{scenario ? 'What-If Tool' : 'Match Hub'}<span>.</span></h1>
       <p>{scenario ? 'Change historical scores and see how the table would move.' : 'Explore modelled outcome probabilities and chronological validation.'}</p></header>
     {!dataset?.football ? <Notice>Choose a match dataset in <Link to="/data">Data Hub</Link>.</Notice> : <>
-      <div className="panel filters"><label>Season<select value={season || ''} disabled={state.pending}
+      <div className="panel filters">{competitions.length > 1 && <label>Competition<select value={competition} onChange={event => {
+          setCompetition(event.target.value); setSeason(''); setFixture(''); setHomeTeam(''); setAwayTeam(''); setChanges([]); setState({})
+        }}>{competitions.map(item => <option key={item}>{item}</option>)}</select></label>}
+        <label>Season<select value={season || ''} disabled={state.pending}
         onChange={event => { setSeason(event.target.value); setHomeTeam(''); setAwayTeam(''); setFixture(''); setChanges([]); setTrainingEnd(''); setState({}) }}>
-        {(overview.data?.seasons || []).map(item => <option key={item}>{item}</option>)}</select></label>
+        {seasons.map(item => <option key={item}>{item}</option>)}</select></label>
         {!scenario && <>
           <label>Home team<select value={home} onChange={event => setHomeTeam(event.target.value)}>{teams.map(team => <option key={team}>{team}</option>)}</select></label>
           <label>Away team<select value={away} onChange={event => setAwayTeam(event.target.value)}>{teams.map(team => <option key={team}>{team}</option>)}</select></label>

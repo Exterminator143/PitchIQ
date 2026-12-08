@@ -53,7 +53,11 @@ def ask(request):
     started = perf_counter()
     with open_readonly(dataset_path(request.dataset_id)) as con:
         schema = inspect_schema(con)
-        teams = con.execute("SELECT DISTINCT season, team FROM team_season_stats ORDER BY season, team LIMIT 250").fetchall() if schema["football"] else []
+        teams = []
+        if schema["football"]:
+            cols = {col["name"] for col in schema["tables"]["team_season_stats"]["columns"]}
+            team_scope = "competition, season, team" if "competition" in cols else "season, team"
+            teams = con.execute(f"SELECT DISTINCT {team_scope} FROM team_season_stats ORDER BY {team_scope} LIMIT 250").fetchall()
     source = {key: schema[key] for key in ("id", "name", "source")}
     out = Response(status="error", goal=request.question, data_source=source, workflow_steps=["Inspected the selected dataset schema"])
     out.activity.append(Activity(number=1, objective="Inspect the selected dataset", tool="inspect_dataset", status="completed",
@@ -67,6 +71,14 @@ def ask(request):
                "tool_registry": {**DESCRIPTIONS.get(tool_scope(schema), {}), **SQL_GUIDANCE, **registry(schema)},
                **planner_context(request.dataset_id, schema, request.question),
                "matching_players": player_names(request.dataset_id, schema, request.question)}
+    from app.default_datasets import initialization
+    from app.seed_datasets import FILES
+    sample_names = {entry[0] for entry in FILES.values()}
+    alternatives = {job["id"]: {"id": job["id"], "name": job["name"]}
+                    for job in initialization.status()["datasets"]
+                    if job["status"] == "ready" and job["name"] in sample_names and job["id"] != request.dataset_id}
+    if alternatives:
+        payload["other_sample_datasets"] = list(alternatives.values())
     types = {table: {column["name"]: column["type"] for column in meta["columns"]}
              for table, meta in schema["tables"].items()}
     for attempt in range(2):
@@ -103,6 +115,7 @@ def ask(request):
             return out
         if plan.status == "unsupported":
             out.status = "unsupported"
+            out.recommended_dataset = alternatives.get(plan.recommended_dataset_id)
             out.answer = plan.limitations[0] if plan.limitations else plan.intent
             out.workflow_steps.append("Checked data availability")
             return out

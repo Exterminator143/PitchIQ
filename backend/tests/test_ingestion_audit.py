@@ -101,3 +101,23 @@ def test_zero_shot_denominator_does_not_make_rates_available(directory):
         assert schema["metrics"][key]["available"] is False
     assert schema["metrics"]["shots_per_match"]["available"] is True
 
+def test_multileague_standings_and_scenarios_are_isolated(client, directory):
+    from app.database.ingestion import ingest
+
+    raw = b"""Div,Date,HomeTeam,AwayTeam,FTHG,FTAG
+E0,16/08/2024,Shared Club,English Visitor,3,0
+D1,16/08/2024,Shared Club,German Visitor,0,1
+"""
+    dataset_id = ingest(raw, "multiple-divisions.csv")["id"]
+    args = {"dataset_id": dataset_id, "season": "2024/25"}
+    assert client.get("/api/analytics/standings", params=args).status_code == 422
+    for league, points in (("Premier League", 3), ("Bundesliga", 0)):
+        scope = {**args, "competition": league}
+        response = client.get("/api/analytics/standings", params=scope)
+        assert response.status_code == 200, response.text
+        rows = response.json()["rows"]
+        assert len(rows) == 2 and all(row["competition"] == league for row in rows)
+        assert next(row["points"] for row in rows if row["team"] == "Shared Club") == points
+        fixtures = client.get("/api/scenarios/fixtures", params=scope)
+        assert len(fixtures.json()["fixtures"]) == 1
+

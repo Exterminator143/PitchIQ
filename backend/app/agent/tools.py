@@ -15,12 +15,12 @@ from app.database.validator import QuerySyntax, UnknownColumn, UnsafeSQL
 
 DESCRIPTIONS = {
     "team_matches": {
-        "compare_teams": "Provide team_a and team_b, and optional season. Returns verified comparative metrics.",
-        "discover": "Optional season, team and category (all/attack/defence/efficiency/form/discipline).",
-        "opposition": "Provide team and optional own_team and season.",
-        "prediction": "Provide home_team and away_team, with optional season, training_end ISO date and recent_weight [0,1].",
-        "simulation": "Provide season and changes [{match_id,home_goals,away_goals}]. If the fixture ID is unknown provide home_team, away_team, home_goals and away_goals, with the club associated with each score. Use the selected ID if supplied in clarification.",
-        "trend": "Provide team, optional season, metric (points/goals_for/goals_against/shots/shots_on_target/shot_accuracy/conversion_rate/clean_sheet/yellow_cards/red_cards), window 2-15 and venue.",
+        "compare_teams": "Provide team_a and team_b, and optional season. Include competition for multi-league datasets. Returns verified comparative metrics.",
+        "discover": "Optional competition, season, team and category (all/attack/defence/efficiency/form/discipline).",
+        "opposition": "Provide team and optional own_team, competition and season.",
+        "prediction": "Provide home_team and away_team, with optional competition, season, training_end ISO date and recent_weight [0,1].",
+        "simulation": "Provide competition, season and changes [{match_id,home_goals,away_goals}]. If the fixture ID is unknown provide home_team, away_team, home_goals and away_goals, with the club associated with each score. Use the selected ID if supplied in clarification.",
+        "trend": "Provide team, optional competition, season, metric (points/goals_for/goals_against/shots/shots_on_target/shot_accuracy/conversion_rate/clean_sheet/yellow_cards/red_cards), window 2-15 and venue.",
     },
     "player_stats": {
         "similar": "Provide competition, season, player_id and reference_team. Optional count, minimum_minutes and maximum_age.",
@@ -45,7 +45,8 @@ def scenario_arguments(dataset_id, arguments, clarification):
     if not fields <= arguments.keys():
         raise ToolClarification("Which fixture and hypothetical scores should be simulated?", [])
     season = arguments.get("season")
-    options = fixtures(dataset_id, season)["fixtures"]
+    competition = arguments.get("competition")
+    options = fixtures(dataset_id, season, competition)["fixtures"]
     first, second = arguments["home_team"], arguments["away_team"]
     matches = [row for row in options if {str(first).casefold(), str(second).casefold()} ==
                {row["home_team"].casefold(), row["away_team"].casefold()}]
@@ -62,7 +63,7 @@ def scenario_arguments(dataset_id, arguments, clarification):
     h, a = arguments["home_goals"], arguments["away_goals"]
     if row["home_team"].casefold() != str(first).casefold():
         h, a = a, h
-    return Scenario(dataset_id=dataset_id, season=season, changes=[Score(match_id=row["match_id"], home_goals=h, away_goals=a)])
+    return Scenario(dataset_id=dataset_id, season=season, competition=competition, changes=[Score(match_id=row["match_id"], home_goals=h, away_goals=a)])
 
 def tool_scope(schema):
     return schema.get("dataset_type", "team_matches" if schema["football"] else "generic")
@@ -151,6 +152,7 @@ def tactics_validation_trend(dataset_id, arguments):
     class TrendArgs(BaseModel):
         team: str = Field(min_length=1, max_length=150)
         season: str | None = Field(default=None, max_length=24)
+        competition: str | None = Field(default=None, max_length=160)
         metric: str = "points"
         window: int = Field(default=5, ge=2, le=15)
         venue: Literal["all", "home", "away"] = "all"

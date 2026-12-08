@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -13,6 +15,29 @@ AXES = {"goals_scored": "goals_per_match", "goals_conceded": "goals_conceded_per
 def require_football(con):
     if not metadata(con)["football"]:
         raise HTTPException(422, "Football dashboards require a compatible match CSV. Use the Analyst for generic CSVs.")
+
+def competition_options(con):
+    columns = {row[0] for row in con.execute("DESCRIBE matches").fetchall()}
+    if "competition" not in columns:
+        return []
+    return [row[0] for row in con.execute(
+        "SELECT DISTINCT competition FROM matches ORDER BY competition").fetchall()]
+
+
+@contextmanager
+def football_connection(dataset_id, competition=None):
+    with open_readonly(dataset_path(dataset_id)) as con:
+        require_football(con)
+        available = competition_options(con)
+        if competition and competition not in available:
+            raise HTTPException(404, "Competition not found in this dataset.")
+        if not competition and len(available) > 1:
+            raise HTTPException(422, "Choose a competition before running this league analysis.")
+        if competition and len(available) > 1:
+            for table in ("matches", "team_matches", "team_season_stats"):
+                con.execute(f"CREATE TEMP TABLE {table} AS SELECT * FROM main.{table} WHERE competition = ?", [competition])
+        yield con
+
 
 def select_season(con, season):
     require_football(con)
@@ -42,24 +67,27 @@ def overview(dataset_id: str = "epl-2324"):
                                FROM matches""")[0]
         seasons = [r[0] for r in con.execute("SELECT DISTINCT season FROM matches ORDER BY season DESC").fetchall()]
         teams, team_matches = con.execute("SELECT COUNT(DISTINCT team), COUNT(*) FROM team_matches").fetchone()
-        return {**info, **totals, "teams": teams, "team_matches": team_matches, "seasons": seasons}
+        competitions = competition_options(con)
+        pairs = records(con, "SELECT DISTINCT competition, season FROM matches ORDER BY season DESC, competition") if competitions else []
+        return {**info, **totals, "teams": teams, "team_matches": team_matches, "seasons": seasons,
+                "competitions": competitions, "competition_seasons": pairs}
 
 @router.get("/standings")
-def standings(dataset_id: str = "epl-2324", season: str | None = None):
-    with open_readonly(dataset_path(dataset_id)) as con:
+def standings(dataset_id: str = "epl-2324", season: str | None = None, competition: str | None = None):
+    with football_connection(dataset_id, competition) as con:
         season = select_season(con, season)
         return {"season": season, "rows": league(con, season)}
 
 @router.get("/teams")
-def teams(dataset_id: str = "epl-2324", season: str | None = None):
-    with open_readonly(dataset_path(dataset_id)) as con:
+def teams(dataset_id: str = "epl-2324", season: str | None = None, competition: str | None = None):
+    with football_connection(dataset_id, competition) as con:
         season = select_season(con, season)
         return {"season": season, "teams": [row[0] for row in con.execute(
             "SELECT team FROM team_season_stats WHERE season = ? ORDER BY team", [season]).fetchall()]}
 
 @router.get("/team/{team}")
-def team_summary(team: str, dataset_id: str = "epl-2324", season: str | None = None):
-    with open_readonly(dataset_path(dataset_id)) as con:
+def team_summary(team: str, dataset_id: str = "epl-2324", season: str | None = None, competition: str | None = None):
+    with football_connection(dataset_id, competition) as con:
         season = select_season(con, season)
         team = resolve_team(con, team, season)
         args = [season, team]
@@ -77,12 +105,13 @@ def team_summary(team: str, dataset_id: str = "epl-2324", season: str | None = N
 class Compare(BaseModel):
     dataset_id: str = "epl-2324"
     season: str | None = None
+    competition: str | None = Field(default=None, max_length=160)
     team_a: str = Field(min_length=1, max_length=150)
     team_b: str = Field(min_length=1, max_length=150)
 
 @router.post("/compare")
 def compare(request: Compare):
-    with open_readonly(dataset_path(request.dataset_id)) as con:
+    with football_connection(request.dataset_id, request.competition) as con:
         season = select_season(con, request.season)
         a = resolve_team(con, request.team_a, season)
         b = resolve_team(con, request.team_b, season)

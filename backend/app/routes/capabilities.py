@@ -29,13 +29,14 @@ def capabilities(dataset_id: str):
         if scope_table:
             scope["seasons"] = [row[0] for row in con.execute(
                 f"SELECT DISTINCT season FROM {scope_table} ORDER BY season LIMIT 50").fetchall()]
-            if kind != "team_matches":
+            has_competition = any(row[0] == "competition" for row in con.execute(f"DESCRIBE {scope_table}").fetchall())
+            if has_competition:
                 scope["pairs"] = records(con, f"SELECT DISTINCT competition, season FROM {scope_table} ORDER BY competition, season LIMIT 250")
                 scope["competitions"] = list(dict.fromkeys(row["competition"] for row in scope["pairs"]))
-            else:
+            if kind == "team_matches":
                 scope["date_range"] = [str(value) for value in con.execute(
                     "SELECT MIN(match_date), MAX(match_date) FROM matches").fetchone()]
-                if dataset_id == "epl-2324" or info.get("competition"):
+                if not has_competition and (dataset_id == "epl-2324" or info.get("competition")):
                     scope["competitions"] = [info.get("competition", "Premier League")]
         counts = {table: item["row_count"] for table, item in info["tables"].items()}
         if kind == "events" and scope_table and "event_matches" not in counts:

@@ -84,3 +84,18 @@ def test_epl_download_disabled_without_provider_permission(tmp_path, monkeypatch
     initialization.start()
     initialization.worker.join(5)
     assert initialization.status()["datasets"][0]["status"] == "disabled"
+
+
+def test_private_manifest_never_falls_back_to_downloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("PITCHIQ_SEED_DIR", str(tmp_path))
+
+    def fail(_item):
+        pytest.fail("Private initialization must not call a provider")
+
+    monkeypatch.setattr(defaults, "acquire", fail)
+    initialization = defaults.Initialization()
+    initialization.start(private_only=True)
+    initialization.worker.join(5)
+    jobs = initialization.status()["datasets"]
+    assert len(jobs) == 5
+    assert all(job["status"] == "unavailable" for job in jobs)

@@ -25,8 +25,13 @@ export default function Intelligence({ mode, dataset, overview }) {
   const [venue, setVenue] = useState('all')
   const [interpret, setInterpret] = useState(true)
   const [state, setState] = useState({})
-  const season = selectedSeason || overview.data?.seasons[0]
-  const teamList = useResource(dataset?.football && season ? scoped('/analytics/teams', dataset.id, season) : null)
+  const [chosenCompetition, setCompetition] = useState('')
+  const competitions = overview.data?.competitions || []
+  const competition = competitions.length > 1 ? chosenCompetition || competitions[0] : undefined
+  const seasons = competition ? (overview.data?.competition_seasons || [])
+    .filter(pair => pair.competition === competition).map(pair => pair.season) : overview.data?.seasons || []
+  const season = selectedSeason || seasons[0]
+  const teamList = useResource(dataset?.football && season ? scoped('/analytics/teams', dataset.id, season, competition) : null)
   const teams = teamList.data?.teams || []
   const activeTeam = team || (mode === 'discover' ? '' : teams[0] || '')
   const [heading, introduction, action] = pages[mode]
@@ -34,10 +39,10 @@ export default function Intelligence({ mode, dataset, overview }) {
   async function run(event) {
     event.preventDefault()
     setState({ pending: true })
-    const context = { dataset_id: dataset.id, season }
+    const context = { dataset_id: dataset.id, season, competition }
     const request = mode === 'discover' ? { path: '/discover', body: { ...context, team: team || null, category } }
       : mode === 'opposition' ? { path: '/opposition/report', body: { ...context, team: activeTeam, own_team: own || null, interpret } }
-      : { path: scoped('/trends/team', dataset.id, season) +
+      : { path: scoped('/trends/team', dataset.id, season, competition) +
           '&' + new URLSearchParams({ team: activeTeam, metric, window, venue }) }
     try {
       const result = await api(request.path, { body: request.body })
@@ -52,8 +57,11 @@ export default function Intelligence({ mode, dataset, overview }) {
     <header className="page-heading"><h1>{heading}<span>.</span></h1><p>{introduction}</p></header>
     {!dataset?.football ? <Notice>Choose or upload a team-match dataset in <Link to="/data">Data Hub</Link>.</Notice> :
       <form className="panel filters" onSubmit={run}>
+        {competitions.length > 1 && <label>Competition<select value={competition} onChange={event => {
+          setCompetition(event.target.value); setSeason(''); setTeam(''); setOwn(''); setState({})
+        }}>{competitions.map(item => <option key={item}>{item}</option>)}</select></label>}
         <label>Season<select value={season || ''} onChange={event => { setSeason(event.target.value); setTeam(''); setOwn(''); setState({}) }}>
-          {(overview.data?.seasons || []).map(item => <option key={item}>{item}</option>)}
+          {seasons.map(item => <option key={item}>{item}</option>)}
         </select></label>
         <label>{mode === 'opposition' ? 'Opponent' : 'Team'}<select value={activeTeam} onChange={event => { setTeam(event.target.value); if (event.target.value === own) setOwn('') }}>
           {mode === 'discover' && <option value="">All clubs</option>}
