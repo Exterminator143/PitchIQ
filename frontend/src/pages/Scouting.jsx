@@ -5,18 +5,19 @@ import { api } from '../services/api'
 import { Evidence, ResultActions } from '../components/analyst/Evidence'
 import LineupResult from '../components/charts/LineupResult'
 import ResultChart from '../components/charts/ResultChart'
-import { format, label, Loading, Notice, Table } from '../components/common/UI'
+import { DatasetPicker, format, label, Loading, Notice, Table } from '../components/common/UI'
 
 const forms = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3']
 const profiles = { GK: ['saves', 'clean_sheets', 'goals_conceded'], DEF: ['tackles', 'interceptions', 'clearances', 'aerial_success', 'passing_accuracy'],
   MID: ['key_passes', 'progressive_passes', 'progressive_carries', 'assists', 'tackles', 'interceptions'],
   FWD: ['goals', 'expected_goals', 'shots', 'shot_accuracy', 'assists', 'key_passes'] }
 
-export default function Scouting({ mode, dataset }) {
+export default function Scouting({ mode, dataset, datasets, choose }) {
   const location = useLocation()
   const capability = useResource(dataset ? `/datasets/${dataset.id}/capabilities` : null)
   const data = capability.data
   const supported = data?.dataset_type === 'player_stats'
+  const compatible = datasets.filter(item => item.dataset_type === 'player_stats' && item.tables?.includes('player_season_stats'))
   const [choice, setChoice] = useState({})
   const [criteria, setCriteria] = useState({ minimum_minutes: 450 })
   const [position, setPosition] = useState('MID')
@@ -92,8 +93,10 @@ export default function Scouting({ mode, dataset }) {
   return <>
     <header className="page-heading"><h1>{headings[mode]}<span>.</span></h1>
       <p>{mode === 'similar' ? 'Compare statistical profiles within a position and season.' : mode === 'gems' ? 'Find players above a recorded positional benchmark.' : 'Optimize a unique starting team for recorded positional performance.'}</p></header>
+    <DatasetPicker label="Player dataset" datasets={compatible} selected={dataset?.id} choose={choose}
+      placeholder="Choose a player statistics dataset"/>
     {capability.loading && <Loading>Checking dataset capabilities…</Loading>}
-    {!capability.loading && !supported && <Notice>Upload player season statistics with stable IDs, competition, season, team, position and minutes in <Link to="/data">Data Hub</Link>.</Notice>}
+    {!capability.loading && !supported && compatible.length === 0 && <Notice>Upload player season statistics with stable IDs, competition, season, team, position and minutes in <Link to="/data">Data Hub</Link>.</Notice>}
     {supported && <form className="panel filters" onSubmit={run}>
       <label>Competition<select value={competition} onChange={event => chooseScope('competition', event.target.value)}>{data.competitions.map(value => <option key={value}>{value}</option>)}</select></label>
       <label>Season<select value={season} onChange={event => chooseScope('season', event.target.value)}>{availableSeasons.map(value => <option key={value}>{value}</option>)}</select></label>

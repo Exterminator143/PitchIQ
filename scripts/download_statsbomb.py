@@ -129,6 +129,7 @@ def import_subset(competition_id, season_id, match_ids=(), limit=5, include_free
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--provider-catalog", action="store_true", help="Inspect the public catalog via statsbombpy.")
     parser.add_argument("--competition", type=int)
     parser.add_argument("--season", type=int)
     parser.add_argument("--match", type=int, action="append", default=[])
@@ -136,6 +137,11 @@ def main():
     parser.add_argument("--without-360", action="store_true", help="Skip optional freeze frames.")
     args = parser.parse_args()
     try:
+        if args.provider_catalog:
+            from statsbombpy import sb
+            columns = ["competition_id", "season_id", "competition_name", "season_name"]
+            print(sb.competitions().loc[:, columns].to_string(index=False))
+            return
         if args.list:
             for entry in download("competitions.json", config.RAW / "statsbomb"):
                 print(entry["competition_id"], entry["season_id"], entry["competition_name"], entry["season_name"])

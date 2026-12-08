@@ -23,3 +23,9 @@ docker run --rm --memory=512m --cpus=0.5 -e PITCHIQ_DEMO_PASSWORD=local-smoke-te
 ```
 
 In a second terminal, check `curl -fsS http://localhost:10000/api/health` and `curl -fsS -u demo:local-smoke-test http://localhost:10000/api/datasets/initialization`. After the provider jobs finish, list the datasets using `curl -fsS -u demo:local-smoke-test http://localhost:10000/api/datasets`. The image starts with an empty data directory.
+
+## Restore your private CSVs on Render Free
+
+Add the two prepared seed files as Render Secret Files in **two separate Environment Groups**. Name the files exactly `pitchiq-seed-1.txt` and `pitchiq-seed-2.txt`, with one file in each group. Paste each text file's full contents into its group's secret file entry. Link both groups to the PitchIQ web service, then choose **Manual Deploy → Deploy latest commit**. Both files are read from `/etc/secrets` at runtime.
+
+Data Hub lists the restored CSVs as defaults. The seed files stay in Render configuration, so every new instance can rebuild the datasets. Keep both parts private and outside Git. For local testing, enable `PITCHIQ_INITIALIZE_DATASETS=1` and point `PITCHIQ_SEED_DIR` to the folder containing both parts.

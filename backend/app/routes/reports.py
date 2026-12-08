@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from app import heatmaps
 from app.agent.orchestrator import ask
 from app.agent.schemas import AskRequest
 from app.agent.tools import ToolClarification
@@ -58,9 +59,17 @@ class EventScoutReport(BaseModel):
     player_id: str
 
 
+class HeatmapReport(heatmaps.Heatmap):
+    kind: Literal["heatmap"]
+
+
+class HeatmapComparisonReport(heatmaps.Compare):
+    kind: Literal["heatmap_comparison"]
+
+
 class ReportRequest(BaseModel):
     analysis: Annotated[OppositionReport | DiscoveryReport | PredictionReport | ScenarioReport | QuestionReport | SeasonReport
-                        | ScoutReport | GemsReport | LineupReport | ShotReport | EventScoutReport,
+                        | ScoutReport | GemsReport | LineupReport | ShotReport | EventScoutReport | HeatmapReport | HeatmapComparisonReport,
                         Field(discriminator="kind")]
 
 def season_report(request):
@@ -128,11 +137,16 @@ def render_report(result, created):
     if result.get("metrics"):
         data_table("Key statistics", ["metric", "value"], [
             {"metric": key.replace("_", " "), "value": value} for key, value in result["metrics"].items()])
-    if result.get("analysis_type") == "lineup" and result.get("visualizations"):
+    if result.get("analysis_type") in {"lineup", "heatmap", "compare"} and result.get("visualizations"):
         from base64 import b64decode
         from reportlab.platypus import Image
-        png = result["visualizations"][0]["png"].split(",", 1)[1]
-        story.append(Image(BytesIO(b64decode(png)), width=document.width, height=document.width * 580 / 780))
+        for visualization in result["visualizations"]:
+            if visualization.get("png"):
+                png = visualization["png"].split(",", 1)[1]
+                image = Image(BytesIO(b64decode(png)))
+                image.drawHeight = image.imageHeight * document.width / image.imageWidth
+                image.drawWidth = document.width
+                story.append(image)
     chart = result.get("chart")
     rows = result.get("rows", [])
     if chart and chart.get("type") == "bar" and rows and chart.get("y_keys"):
@@ -176,7 +190,11 @@ def generate_report(request: ReportRequest):
     builders = {"opposition": intelligence.opposition, "discover": intelligence.discover, "prediction": match_lab.match_prediction,
                 "simulation": match_lab.simulate, "season": season_report, "similar": scouting.similar,
                 "gems": scouting.hidden_gems, "lineup": scouting.lineup, "shots": tactics.event_evidence}
-    if source.kind == "event_scout":
+    if source.kind == "heatmap":
+        result = heatmaps.execute(heatmaps.Heatmap.model_validate(source.model_dump(exclude={"kind"})))
+    elif source.kind == "heatmap_comparison":
+        result = heatmaps.execute(heatmaps.Compare.model_validate(source.model_dump(exclude={"kind"})), "compare")
+    elif source.kind == "event_scout":
         args = VisualArgs(match_id=source.match_id, player_id=source.player_id)
         try:
             result = run_visualization(source.dataset_id, datasets.schema(source.dataset_id),

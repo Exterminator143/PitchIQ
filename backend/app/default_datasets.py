@@ -11,6 +11,7 @@ from threading import Event, Lock, Thread
 import duckdb
 
 from app import config
+from app import seed_datasets
 from app.database.connection import open_readonly
 from app.database.queries import metadata
 
@@ -111,14 +112,20 @@ class Initialization:
                 return
             self.stop.clear()
             self.jobs = {item.key: {"name": item.name, "status": "queued"} for item in CATALOG}
-            self.worker = Thread(target=self.run, name="default-datasets", daemon=True)
+            seed_path = Path(os.getenv("PITCHIQ_SEED_DIR", "/etc/secrets"))
+            configured = any((seed_path / part).is_file() for part in seed_datasets.PARTS)
+            if configured:
+                self.jobs.update({name: {"name": name, "status": "queued"} for name in seed_datasets.FILES})
+            self.worker = Thread(target=self.run, args=(seed_path if configured else None,), name="default-datasets", daemon=True)
             self.worker.start()
 
     def set_status(self, dataset, status, **fields):
         with self.lock:
             self.jobs[dataset.key].update(status=status, **fields)
 
-    def run(self):
+    def run(self, seed_path=None):
+        if seed_path is not None:
+            seed_datasets.restore(seed_path, self.jobs, self.lock, self.stop)
         for dataset in CATALOG:
             if self.stop.is_set():
                 return

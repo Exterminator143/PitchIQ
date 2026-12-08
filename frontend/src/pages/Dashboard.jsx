@@ -4,18 +4,10 @@ import VisualizationGallery from '../components/charts/VisualizationGallery'
 import { Evidence } from '../components/analyst/Evidence'
 import { Notice } from '../components/common/UI'
 import { api } from '../services/api'
-import { canReplay, readAnalyses } from '../services/analyses'
+import { canReplay, dashboardLayout, readAnalyses, storeDashboard } from '../services/analyses'
 
-const KEY = 'pitchiq.dashboard.v2'
-function layout() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY)) || { name: 'My Dashboard', widgets: [] }
-  } catch {
-    return { name: 'My Dashboard', widgets: [] }
-  }
-}
 export default function Dashboard({ datasets }) {
-  const [state, setState] = useState(layout)
+  const [state, setState] = useState(dashboardLayout)
   const [source, setSource] = useState('')
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState('')
@@ -23,7 +15,7 @@ export default function Dashboard({ datasets }) {
   const saved = readAnalyses()
   function persist(next) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(next))
+      storeDashboard(next)
       setState(next)
       setNotice('')
     } catch {

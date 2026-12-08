@@ -44,20 +44,30 @@ def registry(schema):
     tables = schema["tables"]
     if "tracking_frames" in tables:
         return {"generate_tracking_visualization": KINDS["generate_tracking_visualization"]}
-    if "shots" not in tables:
+    if "shots" not in tables and "events" not in tables:
         return {}
     names = {"list_available_matches", "generate_shot_map", "generate_goal_map", "generate_xg_timeline", "generate_goals_chart"}
     if "passes" in tables:
         names |= set(KINDS) - {"generate_tracking_visualization"}
-    return {name: KINDS[name] for name in KINDS if name in names}
+    from app.agent.heatmap_tools import TOOLS
+    required = {"generate_defensive_heatmap": "defensive_actions", "generate_passing_heatmap": "passes",
+                "generate_player_heatmap": "events"}
+    return {**{name: KINDS[name] for name in KINDS if name in names},
+            **{name: description for name, description in TOOLS.items()
+               if name not in required or required[name] in tables}}
 
 def catalog(con, info):
     if "event_matches" in info["tables"]:
-        sql = """SELECT match_id, match_date, competition, season, home_team, away_team FROM event_matches
+        sql = """SELECT match_id, match_date, competition, season, home_team, away_team,
+                 concat_ws(' vs ', home_team, away_team) AS title FROM event_matches
                  ORDER BY match_date, match_id LIMIT 50"""
     else:
-        sql = "SELECT DISTINCT match_id, competition, season FROM shots ORDER BY match_id LIMIT 50"
+        table = "events" if "events" in info["tables"] else "shots"
+        sql = f"""SELECT match_id, competition, season,
+                   CASE WHEN count(DISTINCT team) = 2 THEN string_agg(DISTINCT team, ' vs ' ORDER BY team) END AS title
+                   FROM {table} GROUP BY match_id, competition, season ORDER BY match_id LIMIT 50"""
     return sql, records(con, sql)
+
 
 def planner_context(dataset_id, schema, question):
     if not registry(schema):

@@ -298,7 +298,20 @@ def lineup_preflight(request: Lineup):
     return prepare_lineup(request)[-1]
 
 
+# Schematic position numbers in display order, independent of players' shirt numbers.
+FORMATION_NUMBERS = {
+    "4-3-3": (1, 3, 5, 4, 2, 8, 6, 10, 11, 9, 7),
+    "4-4-2": (1, 3, 5, 4, 2, 11, 8, 6, 7, 10, 9),
+    "4-2-3-1": (1, 3, 5, 4, 2, 8, 6, 11, 10, 7, 9),
+    "3-5-2": (1, 3, 5, 4, 11, 8, 6, 10, 2, 9, 7),
+    "3-4-3": (1, 3, 5, 4, 11, 8, 6, 2, 10, 9, 7),
+}
+
+
 def lineup_points(rows, slots, formation):
+    shape = FORMATIONS[formation]
+    full_slots = ["GK"] + [f"{group}{i+1}" for group, n in zip(("DEF", "MID", "FWD"), shape) for i in range(n)]
+    position_numbers = dict(zip(full_slots, FORMATION_NUMBERS[formation]))
     def lane(slot):
         role = slot.rstrip("0123456789")
         if formation == "4-2-3-1" and role == "MID":
@@ -308,7 +321,7 @@ def lineup_points(rows, slots, formation):
     lanes = {}
     for slot in slots:
         lanes.setdefault(lane(slot), []).append(slot)
-    return [{**row, "x": lane(row["slot"]),
+    return [{**row, "position_number": position_numbers[row["slot"]], "x": lane(row["slot"]),
              "y": 80 * (lanes[lane(row["slot"])].index(row["slot"]) + 1) / (len(lanes[lane(row["slot"])]) + 1)}
             for row in rows]
 

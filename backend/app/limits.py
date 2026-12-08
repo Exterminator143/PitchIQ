@@ -3,7 +3,8 @@ from time import monotonic
 
 from starlette.responses import JSONResponse
 
-PROTECTED = {"/api/agent/ask", "/api/opposition/report", "/api/reports/generate"}
+PROTECTED = {"/api/agent/ask", "/api/opposition/report", "/api/reports/generate",
+             "/api/tactics/heatmaps/generate", "/api/tactics/heatmaps/compare", "/api/tactics/heatmaps/zones"}
 
 class AnalyticsRateLimit:
     """Process-local bound for expensive user-initiated requests."""
@@ -40,4 +41,3 @@ class AnalyticsRateLimit:
             return await self.app(scope, receive, send)
         finally:
             self.active -= 1
-
