@@ -34,7 +34,7 @@ cp backend/.env.example backend/.env
 .venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-In the copied `backend/.env`, set `GEMINI_API_KEY` using an API key for your Google AI account. Optionally set `GEMINI_MODEL` to an available Gemini Flash model supporting structured output. A blank model setting discovers a stable Flash model exposed to the account. Restart the backend after editing the environment. Dashboards, dataset import and schema tools work without Gemini credentials.
+In the copied `backend/.env`, set `GEMINI_API_KEY` using an API key for your Google AI account. Optionally set `GEMINI_MODEL` to an available Gemini Flash model supporting structured output. A blank model setting discovers a stable Flash model exposed to the account. Restart the backend after editing the environment. Team analytics, dataset import and schema tools work without Gemini credentials.
 
 In a second terminal, start the frontend.
 
@@ -59,7 +59,7 @@ Football uploads use day-first dates and a July-to-June season convention. Missi
 
 ## PitchIQ 2.0
 
-The sidebar now includes Discover, Opposition Scout, Performance Trends, What-If Lab, Match Centre, Reports, My Dashboard, Saved Analyses, AI Player Scout, Hidden Gems, Starting XI and Tactical Analysis. See [FEATURE_STATUS.md](FEATURE_STATUS.md) for module scope and [COMPLIANCE.md](COMPLIANCE.md) for the Theme 9 audit.
+The sidebar now includes Discover, Opposition Scout, Performance Trends, What-If Lab, Match Centre, Reports, Saved Analyses, AI Player Scout, Hidden Gems, Starting XI and Tactical Analysis. See [FEATURE_STATUS.md](FEATURE_STATUS.md) for module scope and [COMPLIANCE.md](COMPLIANCE.md) for the Theme 9 audit.
 
 ### New datasets
 
@@ -81,11 +81,11 @@ This selects one 2022 World Cup match, not the Premier League season. The import
 - The planner can select one registered tool for a straightforward task or plan up to four tool steps for a compound goal. Agent Activity shows completed and failed steps, timings, sanitized parameter summaries and SQL evidence. A failed step leaves the other results available. The registry includes discovery, opposition, performance trends, prediction, simulation, player similarity, hidden gems, lineup optimization and shot analysis. Typed arguments and the selected dataset are checked before dispatch. Gemini interprets calculated results. The existing raw SQL workflow continues to use its parser, validator and isolated read-only worker.
 - The independent Poisson predictor estimates venue-specific attack and defensive factors against league scoring averages, shrinks each estimate by five league-average matches and reports normalized probabilities. Backtesting trains strictly before each match date and reports Brier score, log loss and accuracy against an earlier-fixture frequency baseline.
 - Player similarity compares shared position metrics using weighted standardized distance and observed statistics per 90 minutes. Starting XI maximizes the sum of positional percentiles without repeating player IDs. For a budget constraint, the solver keeps cost/score alternatives that are not dominated and rejects oversized pools or infeasible constraints.
-- Saved snapshots and dashboard layouts stay in localStorage. Refresh uses approved analytical requests with validated inputs. PDF reports are generated from fresh evidence through allowlisted report builders. Downloads use UUIDs and a short local process cache.
+- Saved snapshots stay in localStorage. Refresh uses approved analytical requests with validated inputs. PDF reports are generated from fresh evidence through allowlisted report builders. Downloads use UUIDs and a short local process cache.
 
 ### Expanded demo
 
-After the original demo, run Discover and open the evidence query. Generate an Arsenal opposition report, edit one fixture in What-If Lab, then switch to Match Centre to show predicted probabilities and the dated backtest. Save an analysis, add it to My Dashboard, and use its report action to preview the PDF where available. In Tactical Analysis, switch to the imported World Cup subset, plot shots and toggle Goals only. Present the player pages only after loading a suitable real player-season file.
+After the original demo, run Discover and open the evidence query. Generate an Arsenal opposition report, edit one fixture in What-If Lab, then switch to Match Centre to show predicted probabilities and the dated backtest. Save an analysis and use its report action to preview the PDF where available. In Tactical Analysis, switch to the imported World Cup subset, plot shots and toggle Goals only. Present the player pages only after loading a suitable real player-season file.
 
 ## Architecture and security
 

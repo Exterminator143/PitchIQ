@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../services/api'
-import { addDashboardSnapshot } from '../services/analyses'
 import { useResource } from '../hooks/useResource'
 import { DatasetPicker, Loading, Notice } from '../components/common/UI'
 import VisualizationGallery from '../components/charts/VisualizationGallery'
@@ -19,7 +18,6 @@ export default function Heatmaps({ dataset, datasets, choose }) {
   const [scope, setScope] = useState({})
   const [filters, setFilters] = useState({ bin_size: 10, smoothing: 4, render_mode: 'smooth', opacity: .95, palette: 'inferno', orientation: 'horizontal', normalization: 'count', start_minute: 0, end_minute: 180 })
   const [state, setState] = useState({})
-  const [dashboardMessage, setDashboardMessage] = useState('')
   const competitions = unique(matches.map(match => match.competition))
   const competition = scope.competition || competitions[0] || ''
   const seasons = unique(matches.filter(match => match.competition === competition).map(match => match.season))
@@ -53,7 +51,6 @@ export default function Heatmaps({ dataset, datasets, choose }) {
 
   async function generate(event) {
     event.preventDefault()
-    setDashboardMessage('')
     const first = { match_id: matchId, competition, season, layer, team: filters.team || null,
       player_id: filters.player_id || null, event_type: eventTypes.includes(filters.event_type) ? filters.event_type : null,
       half: firstHalf, bin_size: filters.bin_size, smoothing: filters.smoothing, normalization,
@@ -143,16 +140,7 @@ export default function Heatmaps({ dataset, datasets, choose }) {
       <div className="options">
         <Link className="secondary" to="/reports" state={{ analysis: state.report }}>Create heatmap PDF</Link>
         <ResultActions title={state.result.title} result={state.result} dataset={dataset.id} replay={state.replay}/>
-        <button type="button" className="secondary" onClick={() => {
-          try {
-            addDashboardSnapshot({ title: state.result.title, result: state.result, dataset: dataset.id, replay: state.replay })
-            setDashboardMessage('Added to dashboard.')
-          } catch (error) {
-            setDashboardMessage(error.message)
-          }
-        }}>Add to dashboard</button>
       </div>
-      {dashboardMessage && <p role="status">{dashboardMessage}</p>}
       <VisualizationGallery result={state.result}/>
       <Evidence result={state.result}/>
     </section>}

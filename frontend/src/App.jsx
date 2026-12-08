@@ -11,7 +11,6 @@ import DataHub from './pages/DataHub'
 import Intelligence from './pages/Intelligence'
 import SavedAnalyses from './pages/SavedAnalyses'
 import MatchTools from './pages/MatchTools'
-import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import Scouting from './pages/Scouting'
 import Tactics from './pages/Tactics'
@@ -86,7 +85,6 @@ export default function App() {
       <Route path="/saved" element={<SavedAnalyses datasets={datasets} selected={selected} choose={choose}/>}/>
       <Route path="/what-if" element={<MatchTools key={selected + ':scenario'} mode="scenario" dataset={dataset} overview={overview}/>}/>
       <Route path="/match-centre" element={<MatchTools key={selected + ':prediction'} mode="prediction" dataset={dataset} overview={overview}/>}/>
-      <Route path="/dashboard" element={<Dashboard datasets={datasets}/>}/>
       <Route path="/reports" element={<Reports key={selected} dataset={dataset} overview={overview}/>}/>
       <Route path="/player-scout" element={<Scouting key={selected + ':similar'} mode="similar" dataset={dataset} datasets={datasets} choose={choose}/>}/>
       <Route path="/hidden-gems" element={<Scouting key={selected + ':gems'} mode="gems" dataset={dataset} datasets={datasets} choose={choose}/>}/>

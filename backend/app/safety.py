@@ -13,7 +13,7 @@ READ_ONLY = frozenset({
     "inspect_dataset", "execute_readonly_query", "compare_teams", "discover", "opposition",
     "prediction", "simulation", "trend", "similar", "gems", "lineup", "shots",
 }) | frozenset(KINDS) | frozenset(TOOLS)
-REVERSIBLE = frozenset({"save_analysis", "edit_dashboard", "export_csv", "generate_report"})
+REVERSIBLE = frozenset({"save_analysis", "export_csv", "generate_report"})
 APPROVAL = frozenset({"delete_saved_analysis"})
 
 def classify(action):

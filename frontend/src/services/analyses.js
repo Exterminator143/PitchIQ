@@ -34,25 +34,3 @@ export async function exportCsv(title, columns, rows) {
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
-
-
-const DASHBOARD = 'pitchiq.dashboard.v2'
-export function dashboardLayout() {
-  try {
-    const value = JSON.parse(localStorage.getItem(DASHBOARD))
-    if (value && Array.isArray(value.widgets)) return value
-  } catch {
-    // Recover the default layout when the stored snapshot is unreadable.
-  }
-  return { name: 'My Dashboard', widgets: [] }
-}
-
-export function storeDashboard(layout) {
-  localStorage.setItem(DASHBOARD, JSON.stringify(layout))
-}
-
-export function addDashboardSnapshot(snapshot) {
-  const layout = dashboardLayout()
-  if (layout.widgets.length >= 12) throw new Error('The dashboard is full. Remove a widget and try again.')
-  storeDashboard({ ...layout, widgets: [...layout.widgets, { ...snapshot, id: crypto.randomUUID() }] })
-}

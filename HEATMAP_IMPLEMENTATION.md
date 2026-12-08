@@ -12,7 +12,7 @@ Activity, attacking-third actions, defensive actions, pass starts and ends, carr
 
 A/B comparisons share pitch orientation, scale and normalization. Difference maps are A minus B. The Heatmaps page supports comparing subjects in one match or comparing halves. The API also accepts two recorded matches. Zones summarize unsmoothed observations by thirds, channels, their intersections, and penalty areas. These positions describe observed actions and cannot establish continuous movement or pitch control.
 
-The interactive gallery provides cell and zone details, fullscreen, PNG, saved analysis, and an Analyst follow-up. Heatmap results can be added directly to the dashboard and refreshed from their saved filters. Use **Create heatmap PDF** to open an attributed report.
+The interactive gallery provides cell and zone details, fullscreen, PNG, saved analysis, and an Analyst follow-up. Use **Create heatmap PDF** to open an attributed report.
 
 ## API and agent
 

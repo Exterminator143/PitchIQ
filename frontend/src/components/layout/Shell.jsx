@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Activity, Bookmark, Lock,  BrainCircuit, ChartNoAxesCombined, CircleDot, Compass, Database, FileText, Gem, GitCompareArrows, LayoutDashboard, Menu, ScanSearch, ShieldCheck, SlidersHorizontal, Target, TrendingUp, Users, X } from 'lucide-react'
+import { Activity, Bookmark, Lock,  BrainCircuit, ChartNoAxesCombined, CircleDot, Compass, Database, FileText, Gem, GitCompareArrows, Menu, ScanSearch, ShieldCheck, SlidersHorizontal, Target, TrendingUp, Users, X } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
 
 const groups = [
-  ['Ask & Explore', [['/', 'Ask AI', BrainCircuit], ['/discover', 'Explore Stats', Compass, 'football'],
-    ['/dashboard', 'My Home', LayoutDashboard]]],
+  ['Ask & Explore', [['/', 'Ask AI', BrainCircuit], ['/discover', 'Explore Stats', Compass, 'football']]],
   ['Teams & Matches', [['/teams', 'Team Stats', ChartNoAxesCombined, 'football'], ['/compare', 'Compare Teams', GitCompareArrows, 'football'],
     ['/match-centre', 'Match Hub', Target, 'football'], ['/opposition', 'Next Opponent', ScanSearch, 'football'],
     ['/trends', 'Form & Trends', TrendingUp, 'football'], ['/what-if', 'What-If Tool', SlidersHorizontal, 'football']]],
