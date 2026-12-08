@@ -30,10 +30,12 @@ export function Stat({ title, value, icon: Icon, detail }) {
 }
 
 export function Table({ columns, rows, labels = {}, caption, rowMark }) {
+  const visibleColumns = columns.filter(column => column.toLowerCase().replace(/[\s_-]/g, '') !== 'playerid')
+  if (!visibleColumns.length) return null
   return <div className="table-scroll"><table>
     {caption && <caption className="sr-only">{caption}</caption>}
-    <thead><tr>{columns.map(column => <th key={column} scope="col">{labels[column] ?? label(column)}</th>)}</tr></thead>
-    <tbody>{rows.map((row, i) => <tr key={i} className={rowMark?.(row) ? 'highlight' : ''}>{columns.map(column =>
+    <thead><tr>{visibleColumns.map(column => <th key={column} scope="col">{labels[column] ?? label(column)}</th>)}</tr></thead>
+    <tbody>{rows.map((row, i) => <tr key={i} className={rowMark?.(row) ? 'highlight' : ''}>{visibleColumns.map(column =>
       <td key={column}>{format(row[column])}</td>)}</tr>)}</tbody>
   </table></div>
 }
