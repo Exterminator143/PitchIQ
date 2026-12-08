@@ -47,8 +47,8 @@ class RequestLimit:
         return await self.app(scope, bounded_receive, send)
 
 @asynccontextmanager
-async def lifespan(_app):
-    if os.getenv("PITCHIQ_INITIALIZE_DATASETS") == "1":
+async def lifespan(app):
+    if not app.state.uploads_only and os.getenv("PITCHIQ_INITIALIZE_DATASETS") == "1":
         initialization.start()
     try:
         yield
@@ -57,6 +57,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="PitchIQ", debug=False, lifespan=lifespan)
+app.state.uploads_only = False
 app.add_middleware(RequestLimit)
 app.add_middleware(AnalyticsRateLimit)
 app.add_middleware(CORSMiddleware, allow_origins=[ORIGIN], allow_methods=["GET", "POST"],
@@ -66,7 +67,8 @@ for module in (datasets, analytics, analyst, intelligence, match_lab, reports, s
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "gemini_configured": configured(), "read_only": True}
+    return {"status": "ok", "gemini_configured": configured(), "read_only": True,
+            "uploads_only": app.state.uploads_only}
 
 @app.exception_handler(duckdb.Error)
 async def database_error(_: Request, exc: duckdb.Error):

@@ -61,7 +61,7 @@ AI Analyst also renders bounded carry and defensive maps, source-coded starting 
 
 Download scripts bound requests and cache provider bytes. SHA-256 sidecars detect cache corruption. Scoped imports check identity, coordinate ranges and duplicates, and publish databases atomically through the existing registry. Repeated identical scopes reuse cached source files and skip already imported versions. The five-match pipeline accumulates a bounded sample in memory. Storage uses DuckDB; standalone Parquet export and large-scale incremental event partitions remain deferred.
 
-The Render image restores the curated demonstration scopes on startup through these same importers. A verified database already present is reused. The hosted Premier League download is opt-in with provider permission. Manual local imports remain available. Render Free resets instance files on restart, so uploaded CSV data is temporary. See [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
+The Render image starts with an empty catalog on each fresh instance. Local imports remain available through the acquisition commands above. Render Free uses ephemeral storage, so retain copies of any uploaded CSVs. See [DEPLOY_RENDER.md](DEPLOY_RENDER.md).
 
 ## Verification
 

@@ -11,6 +11,7 @@ from starlette.staticfiles import StaticFiles
 from app.config import ROOT
 from app.main import app
 
+app.state.uploads_only = True
 web = ROOT / "web"
 
 @app.middleware("http")

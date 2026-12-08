@@ -84,7 +84,7 @@ export default function Analyst({ dataset, overview, health, history, setHistory
   const welcome = history.length === 0
   const currentStep = dataset ? 2 : 1
   const guide = [
-    ['Load data', <>Pick the Premier League season or <Link to="/data">upload a CSV</Link>.</>],
+    ['Load data', <><Link to="/data">Upload a CSV</Link> or select one you already imported.</>],
     ['Ask a question', 'Type below or tap an example question.'],
     ['See the answer', 'Get simple stats and charts in seconds.'],
   ]
