@@ -1,37 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useResource } from '../hooks/useResource'
 import { api } from '../services/api'
 import { Evidence, ResultActions } from '../components/analyst/Evidence'
-import FootballPitch from '../components/charts/FootballPitch'
+import LineupResult from '../components/charts/LineupResult'
 import ResultChart from '../components/charts/ResultChart'
-import { format, label, Loading, Notice } from '../components/common/UI'
+import { format, label, Loading, Notice, Table } from '../components/common/UI'
 
 const forms = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3']
 const profiles = { GK: ['saves', 'clean_sheets', 'goals_conceded'], DEF: ['tackles', 'interceptions', 'clearances', 'aerial_success', 'passing_accuracy'],
   MID: ['key_passes', 'progressive_passes', 'progressive_carries', 'assists', 'tackles', 'interceptions'],
   FWD: ['goals', 'expected_goals', 'shots', 'shot_accuracy', 'assists', 'key_passes'] }
-
-function TeamPitch({ rows }) {
-  const [player, setPlayer] = useState(null)
-  return <>
-    <FootballPitch title="Optimized lineup on the pitch">
-      {['GK', 'DEF', 'MID', 'FWD'].flatMap((group, tier) => {
-        const players = rows.filter(row => row.slot.startsWith(group))
-        return players.map((row, i) => {
-          const x = [13, 39, 66, 96][tier]
-          const y = (i + 1) * 80 / (players.length + 1)
-          return <g key={row.slot} tabIndex={0} aria-label={row.player_name + ' ' + row.slot}
-            onFocus={() => setPlayer(row)} onClick={() => setPlayer(row)}>
-            <title>{row.player_name}</title><circle cx={x} cy={y} r="2.6" fill="#111111" stroke="#FFFFFF" strokeWidth=".4"/>
-            <text x={x} y={y + 6} textAnchor="middle" fill="#FFFFFF" fontSize="2.8" fontWeight="700">{row.player_name.split(' ').at(-1).slice(0, 15)}</text>
-          </g>
-        })
-      })}
-    </FootballPitch>
-    {player && <p className="shot-detail">{player.player_name} · {player.slot} · Score {format(player.performance_score)}</p>}
-  </>
-}
 
 export default function Scouting({ mode, dataset }) {
   const location = useLocation()
@@ -44,6 +23,10 @@ export default function Scouting({ mode, dataset }) {
   const [metric, setMetric] = useState('')
   const [formation, setFormation] = useState('4-3-3')
   const [locks, setLocks] = useState({})
+  const [unit, setUnit] = useState('full')
+  const [preflight, setPreflight] = useState({})
+  const [lockSlot, setLockSlot] = useState('')
+  const [lockPlayer, setLockPlayer] = useState('')
   const [state, setState] = useState({})
   const [candidate, setCandidate] = useState('')
   const fallback = location.state?.dataset === dataset?.id ? location.state : null
@@ -54,6 +37,30 @@ export default function Scouting({ mode, dataset }) {
   const scope = { dataset_id: dataset?.id, competition, season }
   const roster = useResource(supported ? '/players?' + new URLSearchParams(scope) : null)
   const players = roster.data?.rows ?? []
+  const isLineup = mode === 'lineup'
+  const hasAge = !isLineup || players.some(row => row.age != null)
+  const hasNationality = players.some(row => row.nationality)
+  const hasMinutes = !isLineup || players.some(row => row.minutes > 0)
+  const hasValues = players.some(row => row.market_value != null && row.currency && row.valuation_date)
+  const activeCriteria = Object.fromEntries(Object.entries(criteria).filter(([key, value]) =>
+    value !== '' && (!isLineup || (hasAge || !['minimum_age', 'maximum_age'].includes(key))
+      && (hasNationality || key !== 'nationality') && (hasValues || !['maximum_value', 'currency', 'valuation_date'].includes(key)))))
+  const lineupBody = JSON.stringify({ ...scope, ...activeCriteria, formation, unit, locks })
+  const budgetIncomplete = Boolean(activeCriteria.maximum_value && (!/^[A-Z]{3}$/.test(criteria.currency ?? '') || !criteria.valuation_date))
+  useEffect(() => {
+    if (!isLineup || !supported || !season || !roster.data || budgetIncomplete) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api('/lineups/preflight', { body: JSON.parse(lineupBody), signal: controller.signal })
+        if (!controller.signal.aborted) setPreflight({ result, key: lineupBody })
+      } catch (error) {
+        if (!controller.signal.aborted) setPreflight({ error: error.message, key: lineupBody })
+      }
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [isLineup, supported, season, roster.data, lineupBody, budgetIncomplete])
+  const coverage = preflight.key === lineupBody ? preflight : {}
   const ref = choice.reference ?? JSON.stringify([fallback?.player_id || '', fallback?.team || ''])
   const [id, club] = JSON.parse(ref)
   const headings = { similar: 'Find Players', gems: 'Hidden Gems', lineup: 'Best Lineup' }
@@ -68,11 +75,10 @@ export default function Scouting({ mode, dataset }) {
   }
   async function run(event) {
     event.preventDefault()
-    const body = { ...scope, ...Object.fromEntries(Object.entries(criteria).filter(([, value]) => value !== '')) }
+    const body = isLineup ? JSON.parse(lineupBody) : { ...scope, ...activeCriteria }
     const path = mode === 'lineup' ? '/lineups/optimize' : mode === 'similar' ? '/scouting/similar' : '/scouting/hidden-gems'
     if (mode === 'similar') Object.assign(body, { player_id: id, reference_team: club })
     if (mode === 'gems') Object.assign(body, { position, metric: metric || null })
-    if (mode === 'lineup') Object.assign(body, { formation, locks })
     setState({ pending: true })
     setCandidate('')
     try {
@@ -102,22 +108,48 @@ export default function Scouting({ mode, dataset }) {
           <option value="">Position composite</option>{profiles[position].map(item => <option value={item} key={item}>{label(item)}</option>)}</select></label>
         <label>Minimum percentile<input type="number" min="0" max="100" value={criteria.minimum_percentile ?? 80} onChange={event => criterion('minimum_percentile', Number(event.target.value))}/></label>
       </>}
-      {mode === 'lineup' && <label>Formation<select value={formation} onChange={event => { setFormation(event.target.value); setLocks({}); setState({}) }}>
+      {mode === 'lineup' && <label>Formation<select value={formation} onChange={event => { setFormation(event.target.value); setLocks({}); setLockSlot(''); setState({}) }}>
         {forms.map(item => <option key={item}>{item}</option>)}</select></label>}
-      <label>Minimum minutes<input type="number" min="0" value={criteria.minimum_minutes} onChange={event => criterion('minimum_minutes', Number(event.target.value))}/></label>
-      <label>Maximum age<input type="number" min="12" max="100" value={criteria.maximum_age ?? ''} onChange={event => criterion('maximum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>
-      {mode === 'lineup' && <label>Minimum age<input type="number" min="12" max="100" value={criteria.minimum_age ?? ''} onChange={event => criterion('minimum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>}
+      {isLineup && <label>Optimize<select value={unit} onChange={event => {
+        setUnit(event.target.value); setLocks({}); setLockSlot(''); setState({})
+      }}><option value="full">Starting XI</option><option value="attack">Attacking unit (midfield and forwards)</option></select></label>}
+      <label>Minimum minutes<input disabled={!hasMinutes} type="number" min="0" value={criteria.minimum_minutes} onChange={event => criterion('minimum_minutes', Number(event.target.value))}/></label>
+      <label>Maximum age<input disabled={!hasAge} type="number" min="12" max="100" value={criteria.maximum_age ?? ''} onChange={event => criterion('maximum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>
+      {mode === 'lineup' && <label>Minimum age<input disabled={!hasAge} type="number" min="12" max="100" value={criteria.minimum_age ?? ''} onChange={event => criterion('minimum_age', event.target.value === '' ? '' : Number(event.target.value))}/></label>}
       <label>Club<select value={criteria.club ?? ''} onChange={event => criterion('club', event.target.value)}>
         <option value="">All clubs</option>{[...new Set(players.map(row => row.team))].sort().map(item => <option key={item}>{item}</option>)}</select></label>
-      {mode === 'lineup' && <label>Nationality<select value={criteria.nationality ?? ''} onChange={event => criterion('nationality', event.target.value)}>
+      {mode === 'lineup' && <label>Nationality<select disabled={!hasNationality} value={criteria.nationality ?? ''} onChange={event => criterion('nationality', event.target.value)}>
         <option value="">All nationalities</option>{[...new Set(players.map(row => row.nationality).filter(Boolean))].sort().map(item => <option key={item}>{item}</option>)}</select></label>}
-      {data.supported_metrics.includes('market_value') && <>
+      {(isLineup ? hasValues : data.supported_metrics.includes('market_value')) && <>
         <label>{mode === 'lineup' ? 'Total budget' : 'Maximum market value'}<input type="number" min="1" value={criteria.maximum_value ?? ''}
           onChange={event => criterion('maximum_value', event.target.value === '' ? '' : Number(event.target.value))}/></label>
         <label>Currency<input maxLength={3} required={Boolean(criteria.maximum_value)} value={criteria.currency ?? ''} onChange={event => criterion('currency', event.target.value.toUpperCase())}/></label>
         <label>Valuation date<input type="date" required={Boolean(criteria.maximum_value)} value={criteria.valuation_date ?? ''} onChange={event => criterion('valuation_date', event.target.value)}/></label>
       </>}
-      <button className="primary swap" disabled={state.pending || (mode === 'similar' && !id)}>{mode === 'lineup' ? 'Optimize lineup' : mode === 'gems' ? 'Find performers' : 'Find similar players'}</button>
+      {isLineup && <section>
+        <h2>Position coverage</h2>
+        {budgetIncomplete ? <p>Enter the budget currency and valuation date.</p> : coverage.result ?
+          <><p>{coverage.result.eligible_players} eligible unique players. Scoring requires two recorded metrics per player.</p>
+          <Table columns={['position', 'needed', 'position_eligible', 'eligible', 'missing_metrics']}
+            rows={coverage.result.coverage.map(row => ({ ...row, missing_metrics: row.missing_metrics.map(label).join(', ') || '—' }))}/></>
+          : coverage.error ? <Notice error>{coverage.error}</Notice> : <p role="status">Checking positional coverage…</p>}
+        <div className="options">
+          <label>Lock slot<select value={lockSlot} onChange={event => setLockSlot(event.target.value)}>
+            <option value="">Choose slot</option>{(coverage.result?.slots || []).map(slot => <option key={slot}>{slot}</option>)}
+          </select></label>
+          <label>Player ID<input list="lineup-players" value={lockPlayer} onChange={event => setLockPlayer(event.target.value)}/></label>
+          <datalist id="lineup-players">{players.map(row => <option key={row.player_id + ':' + row.team}
+            value={row.player_id} label={row.player_name + ' · ' + row.team}/>)}</datalist>
+          <button type="button" className="secondary" disabled={!lockSlot || !lockPlayer.trim()} onClick={() => {
+            setLocks({ ...locks, [lockSlot]: lockPlayer.trim() }); setLockSlot(''); setLockPlayer('')
+          }}>Lock player</button>
+          {Object.entries(locks).map(([slot, identity]) => <button type="button" className="secondary" key={slot}
+            onClick={() => setLocks(Object.fromEntries(Object.entries(locks).filter(([key]) => key !== slot)))}>
+            Unlock {slot} · {players.find(row => row.player_id === identity)?.player_name || identity}
+          </button>)}
+        </div>
+      </section>}
+      <button className="primary swap" disabled={state.pending || (isLineup && !coverage.result) || (mode === 'similar' && !id)}>{mode === 'lineup' ? 'Optimize lineup' : mode === 'gems' ? 'Find performers' : 'Find similar players'}</button>
     </form>}
     {(state.pending || roster.loading) && <Loading>Evaluating recorded player statistics…</Loading>}
     {(state.error || roster.error || capability.error) && <Notice error>{state.error || roster.error || capability.error}</Notice>}
@@ -134,7 +166,7 @@ export default function Scouting({ mode, dataset }) {
         <Evidence result={{ tables: { 'Metric comparison': pair } }}/>
       </>}
       {mode === 'lineup' && result.rows.length > 0 && <>
-        <TeamPitch rows={result.rows}/>
+        <LineupResult key={result.analysis_id} result={result}/>
         <div className="options">{result.rows.map(row => <label className="pill" key={row.slot}>
           <input type="checkbox" checked={locks[row.slot] === row.player_id} onChange={event => setLocks(current => {
             const next = { ...current }
@@ -146,7 +178,7 @@ export default function Scouting({ mode, dataset }) {
       {result.rows.length > 0 && <div className="options">
         <Link className="secondary" to="/" state={{ dataset: dataset.id,
           analysisContext: { name: mode, arguments: Object.fromEntries(Object.entries(result.filters).filter(([key]) => key !== 'dataset_id')) },
-          question: `Compare the recorded player statistics for IDs ${result.rows.slice(0, 3).map(row => row.player_id).join(', ')} in ${competition} ${season}. Keep club stints separate.` }}>Ask AI Analyst</Link>
+          question: isLineup ? `Optimize this ${formation} ${unit === 'attack' ? 'attacking unit' : 'starting XI'} for ${competition} ${season} with these filters.` : `Compare the recorded player statistics for IDs ${result.rows.slice(0, 3).map(row => row.player_id).join(', ')} in ${competition} ${season}. Keep club stints separate.` }}>Ask AI Analyst</Link>
         {mode === 'gems' && <Link className="secondary" to="/player-scout" state={{ dataset: dataset.id, competition, season, player_id: result.rows[0].player_id, team: result.rows[0].team }}>Compare top player</Link>}
       </div>}
       <ResultActions title={result.title} dataset={dataset.id} result={result} replay={state.replay}/>
@@ -154,4 +186,3 @@ export default function Scouting({ mode, dataset }) {
     </section>}
   </>
 }
-

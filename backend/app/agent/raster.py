@@ -86,6 +86,9 @@ def render_png(artifact):
                     color = "#fff" if row.get("side") == "Ball" else "#83caff" if row.get("side") == "Home" else "#ffd573" if row.get("side") == "Away" or row.get("outcome") == "Goal" else "#82edac"
                     radius = 4 + 9 * (row.get("xg") or 0)
                     draw.ellipse((px-radius,py-radius,px+radius,py+radius),fill=color)
+                    if row.get("slot"):
+                        caption = f"{row['slot']} {row['player_name'].split()[-1]} ({row['performance_score']:.0f})"
+                        draw.text((px, py + 7), caption[:25], font_size=11, fill="#fff", anchor="mt")
             write(30, 514, "Pitch coordinates: 120 × 80 display units", 13)
         write(30, 552, f"{artifact['source']}  |  {len(rows)} returned observations", 13)
         buffer = BytesIO()

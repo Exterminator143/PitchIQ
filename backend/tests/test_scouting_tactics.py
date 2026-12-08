@@ -51,7 +51,10 @@ def test_lineup_requires_unique_compatible_players_locks_and_budget(client, rost
     assert result["rows"][0]["slot"] == "GK" and result["rows"][0]["player_id"] == "GK0"
     assert all(row["slot"].startswith(row["position"]) for row in result["rows"])
     assert result["metrics"]["total_market_value"] <= 14_000_000
-    assert client.post("/api/lineups/optimize", json={**data, "maximum_value": 10_000_000}).status_code == 422
+    partial = client.post("/api/lineups/optimize", json={**data, "maximum_value": 10_000_000})
+    assert partial.status_code == 200 and partial.json()["lineup_status"] == "infeasible"
+    assert 0 < len(partial.json()["rows"]) < 11
+    assert partial.json()["metrics"]["total_market_value"] <= 10_000_000
     assert client.post("/api/lineups/optimize", json={**data, "locks": {"GK": "FWD0"}}).status_code == 422
 
 def test_shots_coordinate_xg_goal_filters_and_dataset_isolation(client, directory):
@@ -68,4 +71,3 @@ def test_shots_coordinate_xg_goal_filters_and_dataset_isolation(client, director
     assert output.status_code == 200
     assert output.json()["second"]["metrics"]["total_xg"] is None
     assert client.post("/api/tactics/compare", json={"first": params, "second": {**params, "season": "2025"}}).status_code == 422
-

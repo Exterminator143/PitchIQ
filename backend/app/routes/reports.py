@@ -128,6 +128,11 @@ def render_report(result, created):
     if result.get("metrics"):
         data_table("Key statistics", ["metric", "value"], [
             {"metric": key.replace("_", " "), "value": value} for key, value in result["metrics"].items()])
+    if result.get("analysis_type") == "lineup" and result.get("visualizations"):
+        from base64 import b64decode
+        from reportlab.platypus import Image
+        png = result["visualizations"][0]["png"].split(",", 1)[1]
+        story.append(Image(BytesIO(b64decode(png)), width=document.width, height=document.width * 580 / 780))
     chart = result.get("chart")
     rows = result.get("rows", [])
     if chart and chart.get("type") == "bar" and rows and chart.get("y_keys"):
@@ -205,4 +210,3 @@ def download_report(report_id: UUID, inline: bool = False):
     disposition = "inline" if inline else "attachment"
     return Response(content, media_type="application/pdf", headers={
         "Content-Disposition": f'{disposition}; filename="pitchiq-{report_id}.pdf"', "Cache-Control": "no-store"})
-

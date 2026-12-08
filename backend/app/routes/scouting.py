@@ -1,4 +1,5 @@
-from collections import defaultdict
+from collections import Counter
+from decimal import Decimal
 from math import dist
 import re
 from statistics import mean, pstdev
@@ -50,6 +51,7 @@ class Gems(PlayerScope):
 class Lineup(PlayerScope):
     formation: Literal["4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "3-4-3"] = "4-3-3"
     locks: dict[str, str] = Field(default_factory=dict, max_length=11)
+    unit: Literal["full", "attack"] = "full"
 
 def player_source(dataset_id, table="player_season_stats"):
     connection = open_readonly(dataset_path(dataset_id))
@@ -79,7 +81,7 @@ def profile(player_id: str, dataset_id: str, competition: str, season: str):
     return {"data_source": info, "rows": rows}
 
 def position_groups(row):
-    names = {"GK": "GK", "GOALKEEPER": "GK", "DF": "DEF", "DEF": "DEF", "DEFENDER": "DEF", "CB": "DEF",
+    names = {"GK": "GK", "GKP": "GK", "GOALKEEPER": "GK", "DF": "DEF", "DEF": "DEF", "DEFENDER": "DEF", "CB": "DEF",
              "LB": "DEF", "RB": "DEF", "LWB": "DEF", "RWB": "DEF", "MF": "MID", "MID": "MID", "MIDFIELDER": "MID",
              "CM": "MID", "DM": "MID", "AM": "MID", "CDM": "MID", "CAM": "MID", "LM": "MID", "RM": "MID",
              "FW": "FWD", "FWD": "FWD", "FORWARD": "FWD", "ST": "FWD", "CF": "FWD", "LW": "FWD", "RW": "FWD"}
@@ -102,10 +104,10 @@ def dedupe(rows):
         by_id.setdefault(row["player_id"], row)
     return list(by_id.values())
 
-def cohorts(request):
+def cohorts(request, *, scoped=None, require_valuations=True):
     if (request.maximum_value is not None) and not (request.currency and request.valuation_date):
         raise HTTPException(422, "For budget filters provide one currency and a valuation date.")
-    data = players(request.dataset_id, request.competition, request.season)
+    data = scoped if scoped is not None else players(request.dataset_id, request.competition, request.season)
     scope_rows = data["rows"]
     cohort = [row for row in scope_rows if (row.get("minutes") or 0) >= request.minimum_minutes
               and (row.get("minutes") or 0) > 0]
@@ -119,7 +121,7 @@ def cohorts(request):
         cohort = [r for r in cohort if r.get("nationality") == request.nationality]
     if request.maximum_value is not None:
         cohort = [r for r in cohort if compatible_value(r, request)]
-        if not cohort:
+        if require_valuations and not cohort:
             raise HTTPException(422, "No eligible players have valuations in the selected currency and date.")
     return data["data_source"], scope_rows, dedupe(cohort)
 
@@ -139,14 +141,13 @@ def percentile(values, value, lower=False):
     tied = sum(other == value for other in values)
     return (worse + 0.5 * (tied - 1)) / (len(values) - 1) * 100 if len(values) > 1 else 50
 
-def positions_scores(cohort, group):
+def positions_scores(cohort, group, keys=None):
     eligible = [row for row in cohort if group in position_groups(row)]
-    keys = PROFILES[group]
+    keys = PROFILES[group] if keys is None else keys
     metrics = [{key: metric_value(row, key) for key in keys} for row in eligible]
     population = {key: [cell[key] for cell in metrics if cell[key] is not None] for key in keys}
     # Compute midrank once per recorded value rather than once per player.
     lookup = {}
-    from collections import Counter
     for key, values in population.items():
         if len(values) < 3:
             continue
@@ -233,73 +234,149 @@ def hidden_gems(request: Gems):
                   summary=f"{len(rows)} players meet the percentile threshold.", sample_size=len(scored),
                   limitations=["Performance percentiles alone do not establish that a player is undervalued."])
 
-def solve_assignment(candidates, slots, budget):
-    # Process each player once. Keep only non-dominated cost/score states for each slot mask.
-    states = {0: [(0, 0.0, ())]}
-    for player_id, (_, options, cost) in candidates.items():
-        additions = defaultdict(list)
-        for mask, paths in states.items():
-            offered = set()
-            for index, score in options:
-                bit = 1 << index
-                group = slots[index].rstrip("0123456789")
-                if mask & bit or group in offered:
-                    continue
-                offered.add(group)
-                for used, old, choices in paths:
-                    total = used + cost
-                    if budget is None or total <= budget:
-                        additions[mask | bit].append((total, old + score, choices + ((index, player_id, score),)))
-        for mask, paths in additions.items():
-            if budget is None:
-                states[mask] = [max([*states.get(mask, []), *paths], key=lambda item: item[1])]
+ATTACK_PROFILES = {
+    "MID": ("key_passes", "expected_assists", "assists"),
+    "FWD": ("goals", "expected_goals", "shots", "expected_assists", "key_passes"),
+}
+
+
+def prepare_lineup(request):
+    if request.minimum_age is not None and request.maximum_age is not None and request.minimum_age > request.maximum_age:
+        raise HTTPException(422, "Minimum age cannot exceed maximum age.")
+    data = players(request.dataset_id, request.competition, request.season)
+    source = data["rows"]
+    supported = {key: any(row.get(key) is not None for row in source)
+                 for key in ("minutes", "age", "team", "nationality")}
+    valuations = {(row["currency"], row["valuation_date"]) for row in source
+                  if row.get("currency") and row.get("valuation_date") and row.get("market_value") is not None}
+    supported["budget"] = bool(valuations)
+    for key, requested in (("age", request.minimum_age is not None or request.maximum_age is not None),
+                           ("nationality", bool(request.nationality)), ("budget", request.maximum_value is not None)):
+        if source and requested and not supported[key]:
+            raise HTTPException(422, f"The selected scope does not support the {key} filter.")
+    info, _, cohort = cohorts(request, scoped=data, require_valuations=False)
+    shape = FORMATIONS[request.formation]
+    slots = ["GK"] + [f"{group}{i+1}" for group, n in zip(("DEF", "MID", "FWD"), shape) for i in range(n)]
+    profiles = PROFILES
+    if request.unit == "attack":
+        slots = [slot for slot in slots if slot.startswith(("MID", "FWD"))]
+        profiles = ATTACK_PROFILES
+    if not request.locks.keys() <= set(slots) or len(set(request.locks.values())) != len(request.locks):
+        raise HTTPException(422, "Locks must reference distinct players and valid formation slots.")
+    candidates = {}
+    coverage = []
+    needs = Counter(slot.rstrip("0123456789") for slot in slots)
+    for group, keys in profiles.items():
+        scored = positions_scores(cohort, group, keys)
+        count = 0
+        ranked_metrics = {key for _, _, ranks in scored for key in ranks}
+        for row, _, ranks in scored:
+            if len(ranks) < 2:
                 continue
-            best, frontier = -1, []
-            for item in sorted([*states.get(mask, []), *paths], key=lambda item: (item[0], -item[1])):
-                if item[1] > best:
-                    frontier.append(item)
-                    best = item[1]
-            states[mask] = frontier
-        if sum(map(len, states.values())) > 24000:
-            raise HTTPException(422, "The budget search is too broad. Narrow the cohort with a club or age filter.")
-    complete = states.get((1 << len(slots)) - 1, [])
-    return max(complete, key=lambda item: item[1]) if complete else None
+            count += 1
+            cost = Decimal(str(row["market_value"])) if request.maximum_value is not None else Decimal(0)
+            item = candidates.setdefault(row["player_id"], (row, {}, cost))
+            item[1][group] = {"score": mean(ranks.values()), "ranks": ranks}
+        coverage.append({"position": group, "needed": needs[group], "position_eligible": len(scored),
+                         "eligible": count, "missing_metrics": [key for key in keys if key not in ranked_metrics]})
+    for slot, identity in request.locks.items():
+        candidate = candidates.get(identity)
+        if candidate is None or slot.rstrip("0123456789") not in candidate[1]:
+            raise HTTPException(422, f"The locked player for {slot} has no eligible recorded profile under these filters.")
+    budget = Decimal(str(request.maximum_value)) if request.maximum_value is not None else None
+    if budget is not None and sum(candidates[identity][2] for identity in request.locks.values()) > budget:
+        raise HTTPException(422, "The locked players exceed the selected budget.")
+    return info, slots, candidates, budget, {
+        "coverage": coverage, "eligible_players": len(candidates), "supported_filters": supported,
+        "valuation_cohorts": [{"currency": currency, "date": date} for currency, date in sorted(valuations)],
+        "slots": slots,
+    }
+
+
+@router.post("/lineups/preflight")
+def lineup_preflight(request: Lineup):
+    return prepare_lineup(request)[-1]
+
+
+def lineup_points(rows, slots, formation):
+    def lane(slot):
+        role = slot.rstrip("0123456789")
+        if formation == "4-2-3-1" and role == "MID":
+            return 54 if int(slot[3:]) <= 2 else 73
+        return {"GK": 12, "DEF": 34, "MID": 62, "FWD": 96}[role]
+
+    lanes = {}
+    for slot in slots:
+        lanes.setdefault(lane(slot), []).append(slot)
+    return [{**row, "x": lane(row["slot"]),
+             "y": 80 * (lanes[lane(row["slot"])].index(row["slot"]) + 1) / (len(lanes[lane(row["slot"])]) + 1)}
+            for row in rows]
+
 
 @router.post("/lineups/optimize")
 def lineup(request: Lineup):
-    start = perf_counter()
-    info, _, cohort = cohorts(request)
-    shape = FORMATIONS[request.formation]
-    slots = ["GK"] + [f"{group}{i+1}" for group, n in zip(("DEF", "MID", "FWD"), shape) for i in range(n)]
-    if not request.locks.keys() <= set(slots) or len(set(request.locks.values())) != len(request.locks):
-        raise HTTPException(422, "Locks must reference distinct players and valid formation slots.")
-    locked_ids = set(request.locks.values())
-    candidates = {}
-    for group in PROFILES:
-        for row, _, ranks in positions_scores(cohort, group):
-            if len(ranks) < 2:
-                continue
-            player_id = row["player_id"]
-            options = [i for i, key in enumerate(slots) if key.startswith(group)
-                       and (request.locks.get(key) == player_id or (key not in request.locks and player_id not in locked_ids))]
-            if not options:
-                continue
-            item = candidates.setdefault(player_id, (row, [], row.get("market_value", 0) or 0) if request.maximum_value is not None else (row, [], 0))
-            item[1].extend((index, mean(ranks.values())) for index in options)
-    if len(candidates) > 180 or (request.maximum_value is not None and len(candidates) > 80):
-        raise HTTPException(422, "Narrow the eligible pool to 180 players, or 80 for a budget-constrained search.")
-    solution = solve_assignment(candidates, slots, request.maximum_value)
-    if solution is None:
-        raise HTTPException(422, "No complete XI satisfies the positional coverage, locks and filters.")
-    cost, score, choices = solution
-    rows = [{"slot": slots[i], **card(candidates[player_id][0]), "performance_score": rating}
-            for i, player_id, rating in sorted(choices)]
-    ages = [row["age"] for row in rows if row["age"] is not None]
-    return result(start, request, info, "lineup", f"Optimized {request.formation} starting XI", rows,
-                  "Exact maximum total positional percentile by unique-player assignment. Budgeted assignments retain non-dominated cost and score states. Formation slots use broad position groups.",
-                  summary="Complete XI optimized for the available recorded metrics.",
-                  metrics={"average_age": mean(ages) if ages else None, "age_coverage": len(ages),
-                           "total_market_value": cost if request.maximum_value is not None else None,
-                           "mean_performance_score": score / 11}, sample_size=len(candidates),
-                  limitations=["Uses position groups rather than tactical roles. At least two supported metrics per player are required."])
+    from app.agent.raster import render_png
+    from app.lineup_solver import TIME_LIMIT, solve_assignment
 
+    start = perf_counter()
+    info, slots, candidates, budget, preflight = prepare_lineup(request)
+    choices, solver_status = solve_assignment(candidates, slots, request.locks, budget)
+    by_slot = {slot: (identity, score) for slot, identity, score in choices}
+    rows, radars, alternatives = [], {}, []
+    selected = {identity for identity, _ in by_slot.values()}
+    cost = sum((candidates[identity][2] for identity in selected), Decimal(0))
+    for slot in slots:
+        group = slot.rstrip("0123456789")
+        if slot in by_slot:
+            identity, score = by_slot[slot]
+            row, profiles, _ = candidates[identity]
+            rows.append({"slot": slot, **card(row), "performance_score": round(score, 2)})
+            radars[identity] = [{"metric": key, "percentile": round(value, 2)} for key, value in profiles[group]["ranks"].items()]
+        if slot not in request.locks:
+            starter_cost = candidates[by_slot[slot][0]][2] if slot in by_slot else Decimal(0)
+            options = [(identity, profile[group]["score"]) for identity, (_, profile, value) in candidates.items()
+                       if identity not in selected and group in profile and (budget is None or cost - starter_cost + value <= budget)]
+            for identity, score in sorted(options, key=lambda item: (-item[1], item[0]))[:2]:
+                alternatives.append({"slot": slot, **card(candidates[identity][0]), "performance_score": round(score, 2)})
+    complete = len(rows) == len(slots)
+    lineup_status = solver_status if complete else "infeasible" if solver_status == "optimal" else "unresolved"
+    target = "starting XI" if request.unit == "full" else "attacking unit"
+    title = f"{request.formation} {target}"
+    summary = (f"Selected {len(rows)} of {len(slots)} slots. Target status: {lineup_status}. "
+               f"Solver status: {solver_status.replace('_', ' ')}.")
+    valuation_keys = {(row["currency"], row["valuation_date"]) for row in rows}
+    valued = bool(rows) and len(valuation_keys) == 1 and all(row["market_value"] is not None and row["currency"] and row["valuation_date"] for row in rows)
+    total = sum(row["market_value"] for row in rows) if valued else None
+    substitutes = []
+    bench_ids = set()
+    for group in dict.fromkeys(slot.rstrip("0123456789") for slot in slots):
+        option = next((row for row in alternatives if row["slot"].startswith(group)
+                       and row["player_id"] not in bench_ids), None)
+        if option:
+            substitutes.append(option)
+            bench_ids.add(option["player_id"])
+    ages = [row["age"] for row in rows if row["age"] is not None]
+    method = ("Sparse binary assignment maximizes filled slots, then total positional midrank score. "
+              "Each score averages at least two recorded metric percentiles; counting metrics are per 90. "
+              "Formation slots enforce recorded broad position eligibility.")
+    artifacts = []
+    if rows:
+        artifact = {"kind": "points", "title": title, "rows": lineup_points(rows, slots, request.formation),
+                    "chart": None, "method": method, "source": info["name"], "match": f"{request.competition} {request.season}",
+                    "scope": {"competition": request.competition, "season": request.season},
+                    "context": {"name": "lineup", "arguments": request.model_dump(exclude={"dataset_id"})}}
+        artifact["png"] = render_png(artifact)
+        artifacts.append(artifact)
+    return result(start, request, info, "lineup", title, rows, method, summary=summary, preflight=preflight,
+                  lineup_status=lineup_status, solver_status=solver_status, radars=radars, visualizations=artifacts,
+                  metrics={"average_age": mean(ages) if ages else None, "age_coverage": len(ages),
+                           "total_market_value": total,
+                           "currency": rows[0]["currency"] if valued else None,
+                           "valuation_date": rows[0]["valuation_date"] if valued else None,
+                           "mean_performance_score": mean(row["performance_score"] for row in rows) if rows else None,
+                           "filled_slots": len(rows), "target_slots": len(slots), "solver_status": solver_status,
+                           "lineup_status": lineup_status, "solver_timeout_seconds": TIME_LIMIT},
+                  tables={"Suggested substitutes": substitutes, "Alternative candidates by slot": alternatives}, sample_size=len(candidates),
+                  limitations=["Position groups describe eligibility rather than tactical roles.",
+                               "Alternatives are individual substitutions, not a jointly optimized bench.",
+                               "Valuations use the recorded currency and date in the imported source."])
