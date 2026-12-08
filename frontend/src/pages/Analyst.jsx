@@ -14,7 +14,7 @@ const suggestions = [
 ]
 const generic = [[Goal, 'Summarize the numeric columns.'], [Users, 'Which columns have missing values?'], [Radar, 'Show a breakdown of the most common categories.']]
 
-export default function Analyst({ dataset, overview, health, history, setHistory }) {
+export default function Analyst({ dataset, overview, health, history, setHistory, chooseDataset }) {
   const { state, key } = useLocation()
   const navigate = useNavigate()
   const [value, setValue] = useState('')
@@ -23,7 +23,7 @@ export default function Analyst({ dataset, overview, health, history, setHistory
   const locationUsed = useRef(null)
   const active = useRef(false)
   const activity = useRef(null)
-  const teamList = useResource(dataset?.football ? scoped('/analytics/teams', dataset.id, overview.data?.seasons[0]) : null)
+  const teamList = useResource(dataset?.football ? scoped('/analytics/teams', dataset.id, overview.data?.seasons[0], overview.data?.competitions?.[0]) : null)
   const availableTeams = teamList.data?.teams ?? []
   const preferred = ['Arsenal', 'Liverpool'].filter(team => availableTeams.includes(team))
   const [first, second] = [...new Set([...preferred, ...availableTeams])]
@@ -126,7 +126,8 @@ export default function Analyst({ dataset, overview, health, history, setHistory
     {history.length > 0 && <section className="conversation" aria-label="Conversation" aria-live="polite">{history.map((turn, i) =>
       <div className="turn" key={i} ref={i === history.length - 1 ? activity : null}>
         <div className="question">{turn.question}{turn.clarification && <span>{turn.clarification}</span>}</div>
-        <Answer result={turn.result} clarify={option => ask(turn.question, option, turn.analysisContext)} pending={pending} question={turn.question}/>
+        <Answer result={turn.result} clarify={option => ask(turn.question, option, turn.analysisContext)} pending={pending} question={turn.question}
+          switchDataset={id => { chooseDataset(id); navigate('/', { state: { dataset: id, question: turn.question } }) }}/>
       </div>)}
       {pending && <Loading>Analyzing your question…</Loading>}
     </section>}

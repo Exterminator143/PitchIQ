@@ -31,29 +31,37 @@ export default function ComparisonLab({ dataset, overview }) {
   const [choiceA, setA] = useState(null)
   const [choiceB, setB] = useState(null)
   const [comparison, setComparison] = useState({})
-  const season = chosenSeason || overview.data?.seasons[0]
-  const list = useResource(dataset?.football ? scoped('/analytics/teams', dataset.id, season) : null)
+  const [chosenCompetition, setCompetition] = useState('')
+  const competitions = overview.data?.competitions || []
+  const competition = competitions.length > 1 ? chosenCompetition || competitions[0] : undefined
+  const seasons = competition ? (overview.data?.competition_seasons || [])
+    .filter(pair => pair.competition === competition).map(pair => pair.season) : overview.data?.seasons || []
+  const season = chosenSeason || seasons[0]
+  const list = useResource(dataset?.football ? scoped('/analytics/teams', dataset.id, season, competition) : null)
   const teams = list.data?.teams ?? []
   const a = choiceA ?? teams[0] ?? ''
   const b = choiceB ?? teams[1] ?? ''
   const ready = teams.includes(a) && teams.includes(b) && a !== b
   const id = dataset?.id
-  const requestKey = JSON.stringify([id, season, a, b])
+  const requestKey = JSON.stringify([id, season, competition, a, b])
   useEffect(() => {
     if (!ready || !id) return
     const controller = new AbortController()
-    api('/analytics/compare', { body: { dataset_id: id, season, team_a: a, team_b: b }, signal: controller.signal })
+    api('/analytics/compare', { body: { dataset_id: id, season, competition, team_a: a, team_b: b }, signal: controller.signal })
       .then(data => setComparison({ requestKey, data }))
       .catch(error => { if (!controller.signal.aborted) setComparison({ requestKey, error: error.message }) })
     return () => controller.abort()
-  }, [a, b, id, ready, requestKey, season])
+  }, [a, b, competition, id, ready, requestKey, season])
   const result = comparison.requestKey === requestKey ? comparison.data : null
   return <>
     <header className="page-heading"><h1>Compare Teams<span>.</span></h1><p>Compare two clubs against the same league and season.</p></header>
     {!dataset?.football ? <Notice>Choose a football dataset in the <Link to="/data">Data Hub</Link> to compare teams.</Notice> : <>
       <div className="panel filters comparison-filters">
+        {competitions.length > 1 && <label>Competition<select value={competition} onChange={event => {
+          setCompetition(event.target.value); setSeason(''); setA(null); setB(null)
+        }}>{competitions.map(item => <option key={item}>{item}</option>)}</select></label>}
         <label>Season<select aria-label="Season" value={season || ''} onChange={event => { setSeason(event.target.value); setA(null); setB(null) }}>
-          {(overview.data?.seasons ?? []).map(item => <option key={item}>{item}</option>)}
+          {seasons.map(item => <option key={item}>{item}</option>)}
         </select></label>
         <TeamSearch name="Team A" teams={teams} value={a} choose={setA}/>
         <TeamSearch name="Team B" teams={teams} value={b} choose={setB}/>

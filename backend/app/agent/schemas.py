@@ -45,6 +45,7 @@ class Plan(Strict):
     status: Literal["query", "clarification", "unsupported", "tool", "multi_tool"]
     intent: Short
     steps: list[PlanStep] = Field(default_factory=list, max_length=4)
+    recommended_dataset_id: str | None = Field(default=None, max_length=40)
     tool_name: Short = ""
     tool_arguments: str = Field(default="", max_length=4000)
     clarification_question: Short = ""
@@ -91,6 +92,7 @@ class Response(Strict):
     selected_metrics: list[str] = Field(default_factory=list)
     analysis: dict | None = None
     visualizations: list[dict] = Field(default_factory=list)
+    recommended_dataset: dict | None = None
     goal: str = ""
     activity: list[Activity] = Field(default_factory=list)
 

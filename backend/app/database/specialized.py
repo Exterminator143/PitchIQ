@@ -131,7 +131,7 @@ SPATIAL_REQUIRED = {"event_id", "event_type", "match_id", "team", "competition",
 DEFENSIVE_TYPES = {"Block", "Clearance", "Duel", "Interception", "Pressure", "Ball Recovery"}
 
 
-def ingest_spatial_events(raw, filename, mapping):
+def ingest_spatial_events(raw, filename, mapping, *, provenance=None):
     """Load already oriented StatsBomb-style event observations from a CSV."""
     frame = map_frame(raw, SPATIAL_FIELDS, SPATIAL_REQUIRED, mapping, string_columns=SPATIAL_FIELDS - SHOT_NUMERIC)
     for key in frame.columns.difference(SHOT_NUMERIC):
@@ -160,6 +160,8 @@ def ingest_spatial_events(raw, filename, mapping):
         shots["shot_id"] = shots["event_id"]
         tables["shots"] = shots[sorted(SHOT_FIELDS & set(shots))]
     declared = sorted(set(frame["source"].dropna())) if "source" in frame else []
-    provenance = {"source_url": "https://github.com/hudl/open-data"} if declared == ["StatsBomb Open Data"] else {}
-    return persist_special("events", filename, declared[0] if len(declared) == 1 else filename, tables, raw=raw,
-                           coordinates="StatsBomb 120 x 80; attacking direction x=120 (CSV source convention).", **provenance)
+    extras = {"source_url": "https://github.com/hudl/open-data"} if declared == ["StatsBomb Open Data"] else {}
+    extras.update(provenance or {})
+    name = extras.pop("display_name", filename)
+    return persist_special("events", name, declared[0] if len(declared) == 1 else filename, tables, raw=raw,
+                           coordinates="StatsBomb 120 x 80; attacking direction x=120 (CSV source convention).", **extras)

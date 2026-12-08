@@ -15,13 +15,14 @@ from app.agent import gemini_client, prompts
 from app.agent.schemas import Interpretation
 from app.database.connection import dataset_path, open_readonly
 from app.database.queries import metadata, records
-from app.routes.analytics import resolve_team, select_season
+from app.routes.analytics import football_connection, resolve_team, select_season
 
 router = APIRouter(prefix="/api")
 
 class Scope(BaseModel):
     dataset_id: str = Field(default="epl-2324", max_length=40)
     season: str | None = Field(default=None, max_length=24)
+    competition: str | None = Field(default=None, max_length=160)
 
 class Discovery(Scope):
     team: str | None = Field(default=None, max_length=150)
@@ -34,7 +35,7 @@ class Opposition(Scope):
 
 @contextmanager
 def football_scope(scope):
-    with open_readonly(dataset_path(scope.dataset_id)) as con:
+    with football_connection(scope.dataset_id, scope.competition) as con:
         yield con, select_season(con, scope.season), metadata(con)
 
 def envelope(start, kind, title, info, season, rows, evidence, methodology, **fields):
@@ -178,9 +179,9 @@ def trend(team: str, dataset_id: str = "epl-2324", season: str | None = None,
           metric: Literal["points", "goals_for", "goals_against", "shots", "shots_on_target", "shot_accuracy",
                           "conversion_rate", "clean_sheet", "yellow_cards", "red_cards"] = "points",
           window: int = Query(default=5, ge=2, le=15),
-          venue: Literal["all", "home", "away"] = "all"):
+          venue: Literal["all", "home", "away"] = "all", competition: str | None = None):
     start = perf_counter()
-    scope = Scope(dataset_id=dataset_id, season=season)
+    scope = Scope(dataset_id=dataset_id, season=season, competition=competition)
     with football_scope(scope) as (con, season, info):
         team = resolve_team(con, team, season)
         args = [season, team, venue, venue]

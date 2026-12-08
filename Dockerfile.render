@@ -13,5 +13,6 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/app backend/app
 COPY scripts scripts
 COPY --from=web /web/dist /app/web
+ENV PITCHIQ_UPLOADS_ONLY=1
 CMD ["sh", "-c", "exec uvicorn app.hosted:app --app-dir backend --workers 1 --host 0.0.0.0 --port ${PORT:-10000}"]
 

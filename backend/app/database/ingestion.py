@@ -11,6 +11,8 @@ import pandas as pd
 from app import config
 from app.agent.metrics import AGGREGATES, RANKED
 
+COMPETITIONS = {"E0": "Premier League", "D1": "Bundesliga", "F1": "Ligue 1",
+                "I1": "Serie A", "SP1": "La Liga"}
 CORE = {"Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"}
 STATS = {
     "shots": ("HS", "AS"),
@@ -74,13 +76,16 @@ def normalize(frame):
         raise ValueError("Completed matches need a valid date and two distinct teams.")
     start = dates.dt.year - (dates.dt.month < 7).astype(int)
     season = start.astype("Int64").astype("string") + "/" + (start + 1).astype("Int64").astype("string").str[-2:]
-    columns = {"match_id": frame.index + 1, "match_date": dates.dt.date, "season": season}
+    division = frame["Div"].astype("string").str.strip().replace("", pd.NA) if "Div" in frame else pd.Series(pd.NA, index=frame.index, dtype="string")
+    competition = division.replace(COMPETITIONS).fillna("Unspecified")
+    columns = {"match_id": frame.index + 1, "match_date": dates.dt.date, "season": season,
+               "division": division, "competition": competition}
     matches = pd.DataFrame({**columns, "home_team": home, "away_team": away, "home_goals": hg, "away_goals": ag,
                             "home_halftime_goals": numeric(frame, "HTHG"), "away_halftime_goals": numeric(frame, "HTAG")})
     for stat, (h, a) in STATS.items():
         matches[f"home_{stat}"] = numeric(frame, h)
         matches[f"away_{stat}"] = numeric(frame, a)
-    if matches.duplicated(subset=["match_date", "home_team", "away_team"]).any():
+    if matches.duplicated(subset=["competition", "match_date", "home_team", "away_team"]).any():
         raise ValueError("CSV contains duplicate completed fixtures.")
     sides = []
     for venue, team, opponent in (("home", home, away), ("away", away, home)):
@@ -97,13 +102,15 @@ def normalize(frame):
         sides.append(side)
     return matches, pd.concat(sides, ignore_index=True)
 
-def ingest(raw, filename, default=False, provenance=None):
+def ingest(raw, filename, default=False, provenance=None, *, require_football=False):
     if not filename or len(filename) > 180 or re.search(r'[\\/:\x00-\x1f]', filename) or not filename.lower().endswith(".csv"):
         raise ValueError("Choose a CSV file with a valid filename.")
     frame = read_csv(raw)
     football = CORE <= set(frame)
     if default and (not football or not {"FTR", "HTHG", "HTAG", *(c for pair in STATS.values() for c in pair)} <= set(frame)):
         raise ValueError("Premier League source headers do not match the expected format.")
+    if require_football and not football:
+        raise ValueError("Expected a Football-Data fixture CSV.")
     tables = {"records": frame}
     if football:
         matches, team_matches = normalize(frame)
@@ -134,7 +141,7 @@ def persist_dataset(metadata, tables, raw=None):
                 connection.unregister("incoming")
             if metadata["football"]:
                 connection.execute(f"""CREATE VIEW team_season_stats AS
-                    SELECT season, team, {AGGREGATES} FROM ({RANKED}) GROUP BY season, team""")
+                    SELECT competition, season, team, {AGGREGATES} FROM ({RANKED}) GROUP BY competition, season, team""")
             connection.execute("CREATE TABLE dataset_metadata (payload VARCHAR)")
             connection.execute("INSERT INTO dataset_metadata VALUES (?)", [json.dumps(metadata)])
         if raw is not None:

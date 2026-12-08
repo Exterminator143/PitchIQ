@@ -46,9 +46,16 @@ def registry(schema):
         return {"generate_tracking_visualization": KINDS["generate_tracking_visualization"]}
     if "shots" not in tables and "events" not in tables:
         return {}
-    names = {"list_available_matches", "generate_shot_map", "generate_goal_map", "generate_xg_timeline", "generate_goals_chart"}
-    if "passes" in tables:
-        names |= set(KINDS) - {"generate_tracking_visualization"}
+    names = {"list_available_matches"}
+    if "shots" in tables:
+        names |= {"generate_shot_map", "generate_goal_map", "generate_xg_timeline", "generate_goals_chart"}
+    names |= {name for name, required_table in {
+        "generate_pass_map": "passes", "generate_passing_network": "passes",
+        "generate_average_position_map": "events", "generate_formation_map": "lineups",
+        "generate_defensive_map": "defensive_actions", "generate_carry_map": "carries",
+        "generate_player_comparison_chart": "events", "generate_radar_chart": "events",
+        "generate_scouting_report": "events",
+    }.items() if required_table in tables}
     from app.agent.heatmap_tools import TOOLS
     required = {"generate_defensive_heatmap": "defensive_actions", "generate_passing_heatmap": "passes",
                 "generate_player_heatmap": "events"}
@@ -77,11 +84,13 @@ def planner_context(dataset_id, schema, question):
             return {"tracking_sample": schema["name"]}
         _, matches = catalog(con, schema)
         out = {"available_matches": matches}
-        if "players" in schema["tables"]:
+        player_table = next((name for name in ("players", "events", "shots")
+                             if {"player_id", "player_name"} <= {col["name"] for col in schema["tables"].get(name, {}).get("columns", [])}), None)
+        if player_table:
             terms = [word.strip(".,!?").lower() for word in question.split()[:35] if len(word.strip(".,!?")) > 3]
-            out["matching_event_players"] = records(con, """SELECT player_id, player_name FROM players
+            out["matching_event_players"] = records(con, f"""SELECT DISTINCT player_id, player_name FROM {player_table}
               WHERE EXISTS (SELECT 1 FROM UNNEST(?::VARCHAR[]) words(term) WHERE CONTAINS(lower(player_name), term))
-              ORDER BY player_name LIMIT 20""", [terms])
+              AND player_id IS NOT NULL AND player_name IS NOT NULL ORDER BY player_name LIMIT 20""", [terms])
         return out
 
 def resolve_player(con, table, match, player_id, player_name):
@@ -102,7 +111,7 @@ def resolve_player(con, table, match, player_id, player_name):
 
 def run_visualization(dataset_id, schema, name, args):
     from app.agent.tools import ToolClarification
-    if name not in registry(schema):
+    if name not in registry(schema) and not (name in {"generate_team_heatmap", "generate_player_heatmap"} and "events" in schema["tables"]):
         raise HTTPException(422, "This visualization requires a compatible event or tracking dataset.")
     a = VisualArgs.model_validate(args)
     start = perf_counter()
@@ -145,9 +154,10 @@ def run_visualization(dataset_id, schema, name, args):
                     raise ToolClarification("Choose a recorded match.", options)
                 key = str(match["match_id"])
                 scope = match
-                match_label = " vs ".join([match["home_team"], match["away_team"]]) if match.get("home_team") else key
+                match_label = match.get("title") or "Recorded match"
                 if a.team:
-                    teams = query("SELECT DISTINCT team FROM shots WHERE match_id = ? ORDER BY team", [key])
+                    table_for_teams = "events" if "events" in source["tables"] else "shots"
+                    teams = query(f"SELECT DISTINCT team FROM {table_for_teams} WHERE match_id = ? ORDER BY team", [key])
                     canonical = next((t["team"] for t in teams if t["team"].casefold() == a.team.casefold()), None)
                     if canonical is None:
                         raise HTTPException(422, "Available teams: " + ", ".join(t["team"] for t in teams))
@@ -171,11 +181,11 @@ def run_visualization(dataset_id, schema, name, args):
                     for minute in sorted({row["minute"] for row in groups}):
                         for row in groups:
                             if row["minute"] == minute and row["recorded"]:
-                                cumulative[row["team"]] = round(cumulative.get(row["team"], 0) + row["xg"], 4)
-                        rows.append({"minute": minute, **cumulative})
+                                cumulative[row["team"]] = cumulative.get(row["team"], 0) + row["xg"]
+                        rows.append({"minute": minute, **{team: round(value, 6) for team, value in cumulative.items()}})
                     chart["y_keys"] = list(cumulative)
                     rows = [{"minute": row["minute"], **{team: row.get(team) for team in cumulative}} for row in rows] if cumulative else []
-                    metrics = {"shots_with_xg": sum(row["recorded"] for row in groups), "final_xg": cumulative}
+                    metrics = {"shots_with_xg": sum(row["recorded"] for row in groups), "final_xg": {team: round(value, 6) for team, value in cumulative.items()}}
                     kind, method = "chart", "Cumulative recorded xG per team by match minute. Rows without source xG are excluded; shootouts excluded."
                 elif name == "generate_goals_chart":
                     rows = query(f"SELECT team, COUNT(*) FILTER (WHERE outcome='Goal') AS goals FROM shots WHERE {filters} GROUP BY team ORDER BY team", params)

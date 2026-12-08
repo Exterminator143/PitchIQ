@@ -27,8 +27,9 @@ export async function api(path, { body, signal } = {}) {
   return result
 }
 
-export function scoped(path, dataset, season) {
+export function scoped(path, dataset, season, competition) {
   const params = new URLSearchParams({ dataset_id: dataset })
   if (season) params.set('season', season)
+  if (competition) params.set('competition', competition)
   return path + '?' + params
 }

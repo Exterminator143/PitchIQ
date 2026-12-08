@@ -106,17 +106,18 @@ class Initialization:
             jobs = [dict(job) for job in self.jobs.values()]
         return {"active": any(job["status"] in {"queued", "importing"} for job in jobs), "datasets": jobs}
 
-    def start(self):
+    def start(self, *, private_only=False):
         with self.lock:
             if self.worker and self.worker.is_alive():
                 return
             self.stop.clear()
-            self.jobs = {item.key: {"name": item.name, "status": "queued"} for item in CATALOG}
             seed_path = Path(os.getenv("PITCHIQ_SEED_DIR", "/etc/secrets"))
-            configured = any((seed_path / part).is_file() for part in seed_datasets.PARTS)
-            if configured:
-                self.jobs.update({name: {"name": name, "status": "queued"} for name in seed_datasets.FILES})
-            self.worker = Thread(target=self.run, args=(seed_path if configured else None,), name="default-datasets", daemon=True)
+            if private_only or any((seed_path / part).is_file() for part in seed_datasets.PARTS):
+                self.jobs = {key: {"name": entry[0], "status": "queued"} for key, entry in seed_datasets.FILES.items()}
+                self.worker = Thread(target=self.run, args=(seed_path,), name="default-datasets", daemon=True)
+            else:
+                self.jobs = {item.key: {"name": item.name, "status": "queued"} for item in CATALOG}
+                self.worker = Thread(target=self.run, name="default-datasets", daemon=True)
             self.worker.start()
 
     def set_status(self, dataset, status, **fields):
@@ -126,6 +127,7 @@ class Initialization:
     def run(self, seed_path=None):
         if seed_path is not None:
             seed_datasets.restore(seed_path, self.jobs, self.lock, self.stop)
+            return
         for dataset in CATALOG:
             if self.stop.is_set():
                 return

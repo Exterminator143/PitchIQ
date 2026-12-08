@@ -56,8 +56,8 @@ def standings(matches):
     return result
 
 @router.get("/scenarios/fixtures")
-def fixtures(dataset_id: str = "epl-2324", season: str | None = None):
-    with football_scope(Scope(dataset_id=dataset_id, season=season)) as (con, season, _):
+def fixtures(dataset_id: str = "epl-2324", season: str | None = None, competition: str | None = None):
+    with football_scope(Scope(dataset_id=dataset_id, season=season, competition=competition)) as (con, season, _):
         return {"season": season, "fixtures": records(con, MATCHES_SQL, [season])}
 
 @router.post("/scenarios/simulate")
